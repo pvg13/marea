@@ -227,3 +227,80 @@ async fn collection_crud_round_trip() {
     assert_eq!(listed.items[0].name, "Casa");
     col.delete("g1").await.unwrap();
 }
+
+fn session(token: &str) -> marea_auth::AuthSession {
+    marea_auth::AuthSession {
+        user_id: "user123".into(),
+        email: "a@b.es".into(),
+        token: token.into(),
+        psk: "psk".into(),
+    }
+}
+
+#[tokio::test]
+async fn a_rejected_refresh_is_unauthorized() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/collections/users/auth-refresh"))
+        .respond_with(ResponseTemplate::new(401).set_body_string(
+            r#"{"code":401,"message":"The request requires valid record authorization token.","data":{}}"#,
+        ))
+        .mount(&server)
+        .await;
+
+    let pb = PocketBase::with_url(server.uri(), DOMAIN.to_vec());
+    let err = pb.refresh(&session("expired")).await.unwrap_err();
+    assert!(err.is_unauthorized(), "{err:?}");
+    // An unparseable token counts as near expiry, so ensure_fresh refreshes
+    // and surfaces the same error.
+    let err = pb
+        .ensure_fresh(&session("not-a-jwt"), 60)
+        .await
+        .unwrap_err();
+    assert!(err.is_unauthorized(), "{err:?}");
+}
+
+#[tokio::test]
+async fn a_gateway_error_page_is_not_shown_to_the_user() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/collections/users/auth-with-password"))
+        .respond_with(
+            ResponseTemplate::new(502).set_body_string("<html><body>502 Bad Gateway</body></html>"),
+        )
+        .mount(&server)
+        .await;
+
+    let pb = PocketBase::with_url(server.uri(), DOMAIN.to_vec());
+    let err = pb.login("a@b.es", "pw").await.unwrap_err();
+    assert_eq!(err.status(), Some(502));
+    assert!(
+        !err.user_message().contains("html"),
+        "{}",
+        err.user_message()
+    );
+    assert!(!err.is_unauthorized());
+}
+
+#[tokio::test]
+async fn a_refresh_keeps_the_psk_and_updates_the_token() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/api/collections/users/auth-refresh"))
+        .and(header("authorization", "old-token"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(auth_ok_body(
+            "user123",
+            "a@b.es",
+            "new-token",
+        )))
+        .mount(&server)
+        .await;
+
+    let pb = PocketBase::with_url(server.uri(), DOMAIN.to_vec());
+    let fresh = pb.refresh(&session("old-token")).await.unwrap();
+    assert_eq!(fresh.token, "new-token");
+    assert_eq!(
+        fresh.psk, "psk",
+        "refresh cannot re-derive the PSK; it must carry it"
+    );
+}

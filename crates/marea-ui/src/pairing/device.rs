@@ -128,7 +128,12 @@ mod native {
                                                 .map_err(|e| {
                                                     format!("{}: {e}", strings.err_encrypt)
                                                 })?;
-                                            pb.fill_pairing_mailbox(config, &mailbox.id, &payload)
+                                            pb.fill_pairing_mailbox_as(
+                                                config,
+                                                &mailbox.id,
+                                                &payload,
+                                                &session.token,
+                                            )
                                                 .await
                                                 .map_err(|e| {
                                                     format!("{}: {e}", strings.err_upload)

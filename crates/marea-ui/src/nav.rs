@@ -72,10 +72,11 @@ pub fn NavShell<R: Routable + Clone + PartialEq>(
                     div { class: "side-nav__brand", {b} }
                 }
                 div { class: "side-nav__links",
-                    for item in items.iter() {
+                    for (i, item) in items.iter().enumerate() {
                         Link {
-                            key: "{item.label}",
+                            key: "{i}-{item.label}",
                             to: item.route.clone(),
+                            "aria-current": (current == item.route).then_some("page"),
                             class: if current == item.route { "side-nav__link side-nav__link--active" } else { "side-nav__link" },
                             span { class: "bottom-nav__icon", {item.icon.clone()} }
                             "{item.label}"
@@ -88,10 +89,11 @@ pub fn NavShell<R: Routable + Clone + PartialEq>(
             }
             main { class: "app-main", {children} }
             nav { class: "bottom-nav",
-                for item in items.iter() {
+                for (i, item) in items.iter().enumerate() {
                     Link {
-                        key: "{item.label}",
+                        key: "{i}-{item.label}",
                         to: item.route.clone(),
+                        "aria-current": (current == item.route).then_some("page"),
                         class: if current == item.route { "bottom-nav__tab bottom-nav__tab--active" } else { "bottom-nav__tab" },
                         span { class: "bottom-nav__icon", {item.icon.clone()} }
                         span { class: "bottom-nav__label", "{item.label}" }

@@ -15,10 +15,30 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::config::AuthConfig;
-use crate::error::{PocketBaseError, auth_error_from_body};
+use crate::error::{PocketBaseError, error_from_response};
 use crate::jwt::is_near_expiry;
 use crate::psk::derive_psk;
 use crate::session::AuthSession;
+
+/// The HTTP client every [`PocketBase`] uses.
+///
+/// Native builds get timeouts: without them a captive portal or a stalled
+/// connection leaves a login spinner up forever. (reqwest has no timeout
+/// hook over the browser's `fetch`; the browser enforces its own.)
+fn http_client() -> reqwest::Client {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        reqwest::Client::builder()
+            .connect_timeout(std::time::Duration::from_secs(10))
+            .timeout(std::time::Duration::from_secs(30))
+            .build()
+            .unwrap_or_else(|_| reqwest::Client::new())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        reqwest::Client::new()
+    }
+}
 
 #[derive(Clone)]
 pub struct PocketBase {
@@ -38,7 +58,7 @@ impl PocketBase {
         Self {
             base_url: url.trim_end_matches('/').to_string(),
             psk_domain: psk_domain.into(),
-            client: reqwest::Client::new(),
+            client: http_client(),
         }
     }
 
@@ -88,7 +108,7 @@ impl PocketBase {
         let status = resp.status();
         let body = resp.text().await?;
         if !status.is_success() {
-            return Err(auth_error_from_body(&body));
+            return Err(error_from_response(status.as_u16(), &body));
         }
         self.login(email, password).await
     }
@@ -176,7 +196,7 @@ impl PocketBase {
         let status = resp.status();
         let text = resp.text().await?;
         if !status.is_success() {
-            return Err(auth_error_from_body(&text));
+            return Err(error_from_response(status.as_u16(), &text));
         }
         Ok(())
     }
@@ -206,7 +226,7 @@ impl PocketBase {
         let status = resp.status();
         let text = resp.text().await?;
         if !status.is_success() {
-            return Err(auth_error_from_body(&text));
+            return Err(error_from_response(status.as_u16(), &text));
         }
         Ok(())
     }
@@ -233,7 +253,7 @@ async fn parse_auth_response(
     let status = resp.status();
     let body = resp.text().await?;
     if !status.is_success() {
-        return Err(auth_error_from_body(&body));
+        return Err(error_from_response(status.as_u16(), &body));
     }
     let data: AuthResponse = serde_json::from_str(&body).map_err(|e| PocketBaseError::Decode {
         body: body.clone(),
@@ -280,7 +300,7 @@ impl Collection {
         let status = resp.status();
         let body = resp.text().await?;
         if !status.is_success() {
-            return Err(auth_error_from_body(&body));
+            return Err(error_from_response(status.as_u16(), &body));
         }
         serde_json::from_str(&body).map_err(|e| PocketBaseError::Decode {
             body,
@@ -355,7 +375,7 @@ impl Collection {
         let status = resp.status();
         if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
-            return Err(auth_error_from_body(&body));
+            return Err(error_from_response(status.as_u16(), &body));
         }
         Ok(())
     }

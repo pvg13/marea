@@ -108,12 +108,29 @@ impl WebPairingKeys {
 
 /// Generate a fresh pairing code. Eight uppercase alphanumeric chars.
 pub fn generate_code() -> String {
-    let mut bytes = [0u8; CODE_LEN];
-    getrandom::getrandom(&mut bytes).expect("CSPRNG unavailable");
-    bytes
-        .iter()
-        .map(|b| CODE_ALPHABET[(*b as usize) % CODE_ALPHABET.len()] as char)
-        .collect()
+    // Rejection sampling: 256 is not a multiple of 31, so a plain `% 31`
+    // would make the first 8 symbols slightly likelier. Bytes at or above
+    // the largest multiple of 31 are discarded and redrawn.
+    let n = CODE_ALPHABET.len();
+    let limit = 256 - (256 % n);
+    let mut out = String::with_capacity(CODE_LEN);
+    let mut buf = [0u8; 32];
+    while out.len() < CODE_LEN {
+        getrandom::getrandom(&mut buf).expect("CSPRNG unavailable");
+        for b in buf {
+            if (b as usize) < limit && out.len() < CODE_LEN {
+                out.push(CODE_ALPHABET[(b as usize) % n] as char);
+            }
+        }
+    }
+    out
+}
+
+/// Whether `code` could have come from [`generate_code`]: exact length, and
+/// alphabet symbols only. Scanned QRs are untrusted input, and the code ends
+/// up in a PocketBase filter expression.
+pub fn is_valid_code(code: &str) -> bool {
+    code.len() == CODE_LEN && code.bytes().all(|b| CODE_ALPHABET.contains(&b))
 }
 
 /// The deep-link URL encoded into the QR the phone scans.
@@ -154,7 +171,7 @@ pub fn parse_pair_url(cfg: &PairingConfig, raw: &str) -> Option<(String, String)
     }
     let code = code?;
     let pubkey = pubkey?;
-    if code.is_empty() || pubkey.is_empty() {
+    if !is_valid_code(&code) || pubkey.is_empty() {
         return None;
     }
     Some((code, pubkey))
@@ -317,13 +334,24 @@ impl PocketBase {
         cfg: &PairingConfig,
         code: &str,
     ) -> Result<Option<MailboxRecord>, PairingError> {
+        // Validated, then passed as a query parameter (encoded by reqwest)
+        // rather than spliced into the URL: a quote, `&` or `#` would
+        // otherwise rewrite the filter or the query string.
+        if !is_valid_code(code) {
+            return Ok(None);
+        }
         let url = format!(
-            "{}/api/collections/{}/records?filter=code='{}'&perPage=1",
+            "{}/api/collections/{}/records",
             self.base_url(),
             cfg.mailbox_collection,
-            code
         );
-        let resp = self.http_client().get(&url).send().await?;
+        let filter = format!("code='{code}'");
+        let resp = self
+            .http_client()
+            .get(&url)
+            .query(&[("filter", filter.as_str()), ("perPage", "1")])
+            .send()
+            .await?;
         let status = resp.status();
         let text = resp.text().await?;
         if !status.is_success() {
@@ -338,11 +366,40 @@ impl PocketBase {
     /// AuthSession. Takes the record id rather than the code so the phone can
     /// do a single `read → patch` round-trip without re-resolving the code on
     /// the update path.
+    ///
+    /// Unauthenticated: prefer [`fill_pairing_mailbox_as`], which lets the
+    /// collection's update rule require a signed-in phone.
     pub async fn fill_pairing_mailbox(
         &self,
         cfg: &PairingConfig,
         record_id: &str,
         payload_b64: &str,
+    ) -> Result<(), PairingError> {
+        self.fill_mailbox(cfg, record_id, payload_b64, None).await
+    }
+
+    /// [`fill_pairing_mailbox`](Self::fill_pairing_mailbox), authenticated as
+    /// the phone's session. With it, the mailbox collection can use the
+    /// update rule `@request.auth.id != "" && payload = ""`, so only a
+    /// signed-in user can fill a mailbox, and only once (see
+    /// `docs/pairing.md`).
+    pub async fn fill_pairing_mailbox_as(
+        &self,
+        cfg: &PairingConfig,
+        record_id: &str,
+        payload_b64: &str,
+        token: &str,
+    ) -> Result<(), PairingError> {
+        self.fill_mailbox(cfg, record_id, payload_b64, Some(token))
+            .await
+    }
+
+    async fn fill_mailbox(
+        &self,
+        cfg: &PairingConfig,
+        record_id: &str,
+        payload_b64: &str,
+        token: Option<&str>,
     ) -> Result<(), PairingError> {
         let url = format!(
             "{}/api/collections/{}/records/{}",
@@ -353,7 +410,11 @@ impl PocketBase {
         let body = PatchBody {
             payload: payload_b64,
         };
-        let resp = self.http_client().patch(&url).json(&body).send().await?;
+        let mut req = self.http_client().patch(&url).json(&body);
+        if let Some(t) = token {
+            req = req.header(reqwest::header::AUTHORIZATION, t);
+        }
+        let resp = req.send().await?;
         if !resp.status().is_success() {
             let text = resp.text().await.unwrap_or_default();
             return Err(PairingError::Api(extract_error_message(&text)));
@@ -464,8 +525,8 @@ mod tests {
     #[test]
     fn parses_well_formed_pair_url() {
         let (code, pubkey) =
-            parse_pair_url(&CFG, "testapp://pair?code=ABCD1234&pubkey=AAAAA%2BBBBB").unwrap();
-        assert_eq!(code, "ABCD1234");
+            parse_pair_url(&CFG, "testapp://pair?code=ABCD2345&pubkey=AAAAA%2BBBBB").unwrap();
+        assert_eq!(code, "ABCD2345");
         assert_eq!(pubkey, "AAAAA+BBBB");
     }
 
@@ -481,6 +542,29 @@ mod tests {
         assert!(parse_pair_url(&CFG, "testapp://pair?code=ABCD").is_none());
         assert!(parse_pair_url(&CFG, "testapp://pair?pubkey=KEY").is_none());
         assert!(parse_pair_url(&CFG, "testapp://pair?code=&pubkey=").is_none());
+    }
+
+    #[test]
+    fn a_scanned_code_must_be_one_generate_code_could_have_made() {
+        // A hostile QR controls the code, and the code goes into a
+        // PocketBase filter: anything outside the alphabet is refused.
+        for bad in [
+            "ABCD'||1",
+            "ABCD2345' || code != '",
+            "ABCD&perPage=500",
+            "ABCD#2345",
+            "abcd2345",
+            "ABCD234",
+            "ABCD23456",
+            "ABCD1234", // 1 is a look-alike, not in the alphabet
+        ] {
+            let url = format!("testapp://pair?code={bad}&pubkey=KEY");
+            assert!(parse_pair_url(&CFG, &url).is_none(), "accepted {bad:?}");
+            assert!(!is_valid_code(bad), "{bad:?}");
+        }
+        for _ in 0..200 {
+            assert!(is_valid_code(&generate_code()));
+        }
     }
 
     /// The two halves are used on different devices, so a mismatch would only

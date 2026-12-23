@@ -167,10 +167,10 @@ pub fn GlobalBackHandler() -> Element {
         });
 
         // One-shot: publish the sender and start the listener.
-        use_hook(|| {
+        let mine = use_hook(|| {
             let (tx, mut rx) = mpsc::unbounded_channel::<()>();
             if let Ok(mut guard) = BACK_TX.lock() {
-                *guard = Some(tx);
+                *guard = Some(tx.clone());
             }
             spawn(async move {
                 while rx.recv().await.is_some() {
@@ -181,12 +181,19 @@ pub fn GlobalBackHandler() -> Element {
                     }
                 }
             });
+            tx
         });
 
-        use_drop(|| {
-            CAN_GO_BACK.store(false, Ordering::Release);
-            if let Ok(mut guard) = BACK_TX.lock() {
+        // Clear the global only if it is still ours. On an account switch the
+        // shell's keyed remount can mount the new handler before dropping the
+        // old one; an unconditional reset then wiped the new sender, and back
+        // exited the app until the next remount.
+        use_drop(move || {
+            if let Ok(mut guard) = BACK_TX.lock()
+                && guard.as_ref().is_some_and(|tx| tx.same_channel(&mine))
+            {
                 *guard = None;
+                CAN_GO_BACK.store(false, Ordering::Release);
             }
         });
     }

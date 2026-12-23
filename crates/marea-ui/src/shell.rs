@@ -65,7 +65,8 @@ pub fn AppShell(
     provide_theme();
 
     let session = use_persistent_session(auth);
-    provide_auth_state(auth, session);
+    let state = provide_auth_state(auth, session);
+    use_session_refresh(state);
     provide_push_token();
     provide_toasts();
 
@@ -93,6 +94,37 @@ pub fn AppShell(
         }
         ToastHost {}
     }
+}
+
+/// Refresh the token this far ahead of expiry. PocketBase issues 7-day
+/// tokens by default, so a session is renewed in its last 2 days.
+const REFRESH_MARGIN_SECS: u64 = 2 * 24 * 60 * 60;
+
+/// How often to check. Hourly is plenty against a 2-day margin and costs one
+/// JWT parse (no request) while the token is fresh.
+const REFRESH_EVERY_MS: u32 = 60 * 60 * 1000;
+
+/// Keep the PocketBase session alive while the app runs: check on mount and
+/// hourly, refresh near expiry, and sign out when the server rejects the
+/// token. Before this, nothing ever refreshed, so a week after login every
+/// authenticated PocketBase call failed while the app still looked signed in.
+///
+/// The loop belongs to the shell's scope and stops with it. Offline is not
+/// signed out: only an explicit 401/403 is.
+fn use_session_refresh(auth: marea_auth::AuthState) {
+    use_hook(move || {
+        spawn(async move {
+            loop {
+                if auth.session.peek().is_some()
+                    && let Err(e) = auth.keep_fresh(REFRESH_MARGIN_SECS).await
+                    && !e.is_unauthorized()
+                {
+                    log::debug!("auth: session refresh deferred: {e}");
+                }
+                crate::toast::sleep_ms(REFRESH_EVERY_MS).await;
+            }
+        });
+    });
 }
 
 /// Exists only to carry the per-user `key` — keyed replacement of this node

@@ -203,24 +203,56 @@ mod imp {
             .map_err(|e| NotifyError::Unavailable(e.to_string()))?;
         let context = unsafe { JObject::from_raw(ctx.context().cast()) };
 
-        let resolved = (|| -> Result<JClass, jni::errors::Error> {
-            let loader = env
-                .call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
-                .l()?;
-            let name = env.new_string(CLASS)?;
-            let class = env
-                .call_method(
-                    &loader,
-                    "loadClass",
-                    "(Ljava/lang/String;)Ljava/lang/Class;",
-                    &[JValue::Object(&name)],
-                )?
-                .l()?;
-            Ok(JClass::from(class))
-        })()
-        .map_err(|e| NotifyError::Unavailable(format!("{CLASS}: {e}")))?;
+        /// Which step failed, so the error names the class when it is the
+        /// class that is missing.
+        enum Fail {
+            Resolve(jni::errors::Error),
+            Call(jni::errors::Error),
+        }
+        impl From<jni::errors::Error> for Fail {
+            fn from(e: jni::errors::Error) -> Self {
+                Fail::Call(e)
+            }
+        }
 
-        f(&mut env, &resolved, &context).map_err(|e| NotifyError::Unavailable(e.to_string()))
+        // A local frame frees the loader, class and string references when
+        // it pops. This thread stays attached for the life of the process, so
+        // without it every call leaked a handful of local refs.
+        let out = env.with_local_frame(16, |env| -> Result<(), Fail> {
+            let resolved = (|| -> Result<JClass, jni::errors::Error> {
+                let loader = env
+                    .call_method(&context, "getClassLoader", "()Ljava/lang/ClassLoader;", &[])?
+                    .l()?;
+                let name = env.new_string(CLASS)?;
+                let class = env
+                    .call_method(
+                        &loader,
+                        "loadClass",
+                        "(Ljava/lang/String;)Ljava/lang/Class;",
+                        &[JValue::Object(&name)],
+                    )?
+                    .l()?;
+                Ok(JClass::from(class))
+            })()
+            .map_err(Fail::Resolve)?;
+            f(env, &resolved, &context).map_err(Fail::Call)
+        });
+
+        // jni-rs reports a thrown Java exception as `Err(JavaException)` but
+        // leaves it *pending*. The next JNI call on this thread — from wry,
+        // WaveSyncDB, or the next `can_post()` — then runs with an exception
+        // pending, which CheckJNI aborts on and release builds leave undefined.
+        // The expected case (the Kotlin half missing → ClassNotFoundException)
+        // hit this every time.
+        if env.exception_check().unwrap_or(false) {
+            let _ = env.exception_describe();
+            let _ = env.exception_clear();
+        }
+
+        out.map_err(|e| match e {
+            Fail::Resolve(e) => NotifyError::Unavailable(format!("{CLASS}: {e}")),
+            Fail::Call(e) => NotifyError::Unavailable(e.to_string()),
+        })
     }
 
     pub(super) fn replace_all(items: &[Reminder]) -> Result<(), NotifyError> {

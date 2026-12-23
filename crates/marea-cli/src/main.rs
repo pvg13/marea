@@ -176,7 +176,7 @@ fn new(
         } else {
             failed = true;
             println!("  ✗ {}", c.name);
-            for line in c.detail.lines().take(30) {
+            for line in failure_excerpt(&c.detail) {
                 println!("      {line}");
             }
         }
@@ -187,6 +187,21 @@ fn new(
 
     print_next_steps(&options, &target);
     Ok(())
+}
+
+/// The part of a failed check's output worth printing: from the first
+/// `error` line on. Cargo's output opens with download and compile progress,
+/// so the first 30 lines used to be all noise and the error itself was cut.
+fn failure_excerpt(detail: &str) -> impl Iterator<Item = &str> {
+    let lines: Vec<&str> = detail.lines().collect();
+    let start = lines
+        .iter()
+        .position(|l| {
+            let l = l.trim_start();
+            l.starts_with("error") || l.contains("\u{1b}[1m\u{1b}[91merror")
+        })
+        .unwrap_or(0);
+    lines.into_iter().skip(start).take(60)
 }
 
 fn resolve_marea_source(target: &Path, mode: DepMode) -> MareaSource {
@@ -228,4 +243,34 @@ fn absolute(p: &Path) -> Result<PathBuf> {
     } else {
         std::env::current_dir()?.join(p)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::failure_excerpt;
+
+    #[test]
+    fn a_failure_excerpt_starts_at_the_error_not_the_download_noise() {
+        let mut detail = String::new();
+        for i in 0..50 {
+            detail.push_str(&format!("  Downloaded crate-{i} v1.0.0\n"));
+        }
+        detail
+            .push_str("error[E0407]: method `save_array_as` is not a member\n  --> src/lib.rs:1\n");
+        let shown: Vec<&str> = failure_excerpt(&detail).collect();
+        assert!(shown[0].starts_with("error[E0407]"), "{shown:?}");
+    }
+
+    #[test]
+    fn coloured_cargo_errors_are_found_too() {
+        let detail = "noise\n\u{1b}[1m\u{1b}[91merror\u{1b}[0m: boom\n";
+        let shown: Vec<&str> = failure_excerpt(detail).collect();
+        assert!(shown[0].contains("boom"));
+    }
+
+    #[test]
+    fn without_an_error_line_the_output_is_shown_from_the_top() {
+        let shown: Vec<&str> = failure_excerpt("a\nb\n").collect();
+        assert_eq!(shown, ["a", "b"]);
+    }
 }
