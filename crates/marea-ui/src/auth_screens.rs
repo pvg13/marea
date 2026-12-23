@@ -41,10 +41,16 @@ pub fn LoginScreen(
             error.set(Some("Enter your email and password.".to_string()));
             return;
         }
+        // Claimed synchronously, before the task exists: setting it inside
+        // the task left a window where a fast double click sent two requests.
+        if *submitting.peek() {
+            return;
+        }
+        let mut submitting = submitting;
+        submitting.set(true);
         spawn(async move {
             let mut error = error;
             let mut submitting = submitting;
-            submitting.set(true);
             error.set(None);
             let res = if register {
                 auth.register(&em, &pw, None).await
@@ -69,13 +75,23 @@ pub fn LoginScreen(
             if let Some(sub) = subtitle {
                 p { class: "auth-screen__subtitle", "{sub}" }
             }
-            div { class: "auth-screen__form",
+            // A real <form>: Enter submits, and password managers recognise
+            // the pair of fields.
+            form {
+                class: "auth-screen__form",
+                onsubmit: move |e| {
+                    e.prevent_default();
+                    submit(false);
+                },
                 input {
                     id: "login-email",
                     class: "field-input",
                     r#type: "email",
+                    name: "email",
                     value: "{email}",
                     placeholder: "Email",
+                    "aria-label": "Email",
+                    autocomplete: "username",
                     autocapitalize: "none",
                     oninput: move |e| email.set(e.value()),
                 }
@@ -83,22 +99,26 @@ pub fn LoginScreen(
                     id: "login-password",
                     class: "field-input",
                     r#type: "password",
+                    name: "password",
                     value: "{password}",
                     placeholder: "Password",
+                    "aria-label": "Password",
+                    autocomplete: "current-password",
                     oninput: move |e| password.set(e.value()),
                 }
                 if let Some(err) = error() {
-                    div { class: "error-banner", "{err}" }
+                    div { class: "error-banner", role: "alert", "{err}" }
                 }
                 button {
                     class: "btn-primary btn-block",
+                    r#type: "submit",
                     disabled: busy,
-                    onclick: move |_| submit(false),
                     if busy { "Please wait…" } else { "Log in" }
                 }
                 if allow_register {
                     button {
                         class: "btn-outline btn-block",
+                        r#type: "button",
                         disabled: busy,
                         onclick: move |_| submit(true),
                         "Create account"

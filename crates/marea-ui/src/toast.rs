@@ -16,7 +16,7 @@ use dioxus::prelude::*;
 const AUTO_DISMISS_MS: u32 = 5_000;
 
 /// Cross-target async sleep (tokio on native, gloo-timers on wasm).
-async fn sleep_ms(ms: u32) {
+pub(crate) async fn sleep_ms(ms: u32) {
     #[cfg(not(target_arch = "wasm32"))]
     tokio::time::sleep(std::time::Duration::from_millis(ms as u64)).await;
     #[cfg(target_arch = "wasm32")]
@@ -62,9 +62,15 @@ impl Toasts {
         });
 
         let mut items = self.items;
-        spawn(async move {
+        // `spawn_forever`, not `spawn`: `spawn` ties the timer to whichever
+        // component called `.error()`, so navigating away within the
+        // dismiss window cancelled it and the toast stayed up for good.
+        // `try_write`: if the host itself is gone, there is nothing to clear.
+        dioxus::core::spawn_forever(async move {
             sleep_ms(AUTO_DISMISS_MS).await;
-            items.write().retain(|t| t.id != id);
+            if let Ok(mut items) = items.try_write() {
+                items.retain(|t| t.id != id);
+            }
         });
     }
 
@@ -120,8 +126,14 @@ fn ToastItem(toast: Toast) -> Element {
         ToastKind::Success => "toast toast--success",
         ToastKind::Info => "toast toast--info",
     };
+    // Errors interrupt (screen readers announce them at once); the rest wait
+    // their turn.
+    let role = match toast.kind {
+        ToastKind::Error => "alert",
+        _ => "status",
+    };
     rsx! {
-        div { class: "{kind_class}", role: "status",
+        div { class: "{kind_class}", role: "{role}",
             span { class: "toast__msg", "{toast.message}" }
             button {
                 class: "toast__close",

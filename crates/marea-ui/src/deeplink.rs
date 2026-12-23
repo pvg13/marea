@@ -133,10 +133,10 @@ pub extern "C" fn Java_dev_dioxus_main_MainActivity_onDeeplink(
 pub fn DeeplinkHandler(on_link: EventHandler<String>) -> Element {
     #[cfg(target_os = "android")]
     {
-        use_hook(|| {
+        let mine = use_hook(|| {
             let (tx, mut rx) = mpsc::unbounded_channel::<String>();
             if let Ok(mut guard) = LINK_TX.lock() {
-                *guard = Some(tx);
+                *guard = Some(tx.clone());
             }
             // Anything that arrived before this mounted — the cold-start case,
             // which is every tap on a notification for an app that was not
@@ -151,10 +151,16 @@ pub fn DeeplinkHandler(on_link: EventHandler<String>) -> Element {
                     on_link.call(url);
                 }
             });
+            tx
         });
 
-        use_drop(|| {
-            if let Ok(mut guard) = LINK_TX.lock() {
+        // Only clear the sender if it is still ours: a keyed remount (account
+        // switch) can mount the replacement first, and wiping its sender left
+        // links sitting in `PENDING` until the next remount.
+        use_drop(move || {
+            if let Ok(mut guard) = LINK_TX.lock()
+                && guard.as_ref().is_some_and(|tx| tx.same_channel(&mine))
+            {
                 *guard = None;
             }
         });

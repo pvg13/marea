@@ -50,6 +50,44 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
   changes (`use_auto_lifecycle` in the native `SyncProvider`). iOS app crates
   enable `marea-sync/ios-lifecycle` for that target only.
 
+### Fixed (production hardening)
+
+- **Sessions are kept fresh.** `AppShell` refreshes the PocketBase token on
+  mount and every hour, renewing in the token's last 2 days, and signs out
+  when the server rejects it. Before, nothing ever refreshed, so a week after
+  login every authenticated call failed while the app still looked signed
+  in. New `AuthState::keep_fresh`.
+- **Auth races.** A login, register or refresh that returns after a logout,
+  an account switch or a newer token no longer overwrites it (`epoch` guard
+  plus `marea_auth::apply_refresh`).
+- **HTTP errors are classified.** New `PocketBaseError::Unauthorized`
+  (401/403, `is_unauthorized()`) and `PocketBaseError::Http` (5xx, 429,
+  non-PocketBase bodies) replace "raw body as message": a proxy's 502 HTML
+  no longer shows in the login banner. `status()` is available on every
+  error. The enum is now `#[non_exhaustive]`.
+- **No secrets in logs.** `AuthSession`'s `Debug` redacts `token` and `psk`,
+  and `PocketBaseError::Decode`'s `Display` no longer prints the body.
+- **Timeouts.** Native requests time out (10 s connect, 30 s total), and
+  `AuthState` reuses one client (connection pool, TLS sessions).
+- **Pairing.** Scanned codes are validated (`is_valid_code`) and sent as an
+  encoded query parameter, never spliced into the filter. Code generation
+  is unbiased (rejection sampling). The phone fills the mailbox
+  authenticated (`fill_pairing_mailbox_as`), and the browser verifies the
+  handed-over session with the server before signing in. Server rules are
+  in `docs/pairing.md`.
+- **Toasts** dismiss even when the component that raised them has
+  unmounted, and errors use `role="alert"`.
+- **Theme toggle** starts in the stored mode instead of always `Light`.
+- **Android.** `local-notify` clears pending Java exceptions (a missing
+  Kotlin half used to leave a `ClassNotFoundException` pending for the next
+  JNI call) and frees its local refs. `android-back` and `deeplink` no
+  longer wipe the replacement handler's sender on an account-switch
+  remount.
+- **Login screen** is a real `<form>` (Enter submits, password managers
+  work), with `autocomplete`, `aria-label`s and `role="alert"` on the
+  error, and a fast double click no longer sends two requests. Nav links
+  carry `aria-current="page"` and no longer collide on duplicate labels.
+
 ## v0.1.0
 
 First tagged release: marea-auth, marea-sync, marea-ui (scanner, pairing,

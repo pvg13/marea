@@ -209,6 +209,32 @@ async fn poll_until_filled(
                 state.set(PairState::Decrypting);
                 match unseal_session(&keys.secret, payload) {
                     Ok(paired) => {
+                        // Anyone who can write the mailbox could have put a
+                        // session there. Have the server vouch for it (and
+                        // issue this browser its own token) before signing
+                        // in. A rejected token fails the pairing; a network
+                        // blip keeps the handed-over session, as before.
+                        let paired = match pb.refresh(&paired).await {
+                            Ok(fresh) if fresh.user_id == paired.user_id => fresh,
+                            Ok(_) => {
+                                log::error!("pairing: refreshed session names another user");
+                                error.set(Some(strings.err_decrypt.to_string()));
+                                state.set(PairState::Failed);
+                                return;
+                            }
+                            Err(e) if e.is_unauthorized() => {
+                                log::error!("pairing: handed-over session was rejected: {e}");
+                                error.set(Some(strings.err_decrypt.to_string()));
+                                state.set(PairState::Failed);
+                                return;
+                            }
+                            Err(e) => {
+                                log::warn!(
+                                    "pairing: could not verify the session ({e}); using it as handed over"
+                                );
+                                paired
+                            }
+                        };
                         log::info!("pairing: paired user={}", paired.user_id);
                         let token = paired.token.clone();
                         session.set(Some(paired));

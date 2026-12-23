@@ -35,6 +35,15 @@ impl ThemeMode {
         }
     }
 
+    /// Inverse of [`as_str`](Self::as_str).
+    pub fn from_tag(tag: &str) -> Option<Self> {
+        match tag {
+            "light" => Some(ThemeMode::Light),
+            "dark" => Some(ThemeMode::Dark),
+            _ => None,
+        }
+    }
+
     pub fn toggled(&self) -> Self {
         match self {
             ThemeMode::Light => ThemeMode::Dark,
@@ -86,7 +95,24 @@ impl ThemeCtl {
 /// [`use_theme`]. The initial signal value is `Light` — the pre-paint restore
 /// handles the visual state, and the first `set()` re-syncs both.
 pub fn provide_theme() -> ThemeCtl {
-    let mode = use_signal(ThemeMode::default);
+    let mut mode = use_signal(ThemeMode::default);
+    // `use_restore_theme` already applied the stored theme to the page; read
+    // the same value back so the control starts in agreement with what is on
+    // screen. Otherwise a dark-mode user saw a "switch to dark" toggle whose
+    // first tap changed nothing.
+    use_hook(move || {
+        spawn(async move {
+            let stored = document::eval("return localStorage.getItem('theme');")
+                .join::<Option<String>>()
+                .await;
+            if let Ok(Some(tag)) = stored
+                && let Some(m) = ThemeMode::from_tag(&tag)
+                && *mode.peek() != m
+            {
+                mode.set(m);
+            }
+        });
+    });
     use_context_provider(|| ThemeCtl { mode })
 }
 
