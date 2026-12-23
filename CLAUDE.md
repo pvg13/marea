@@ -13,6 +13,7 @@ crates/marea-sync    WaveSyncDB conventions: DbLocator, registry_name!, schema, 
 crates/marea-ui      AppShell, NavShell, LoginScreen, components, toasts, theme, push, i18n
                      (+ features: `scanner` camera, `pairing` QR login, `android-back` JNI,
                       `local-notify` device-scheduled reminders, `deeplink` open-with-URL)
+crates/marea-test    simulated multi-device meshes for tests (Mesh/Device/Screen; docs/testing.md)
 crates/marea-cli     `marea new` scaffolder: generates domain/data/ui/app-* app
                      workspaces (templates/ + structural manifest builders)
 examples/showcase    real app exercising everything (dx serve from its dir)
