@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 
-use super::merge_class;
+use super::{merge_class, use_field_ctx};
 
 /// A styled `<input>`. When `label` or `error` is set the input is wrapped
 /// in `div.field` with a `span.field-label` above and/or `span.field-error`
@@ -12,6 +12,10 @@ use super::merge_class;
 ///
 /// All global and `<input>` attributes pass through (`placeholder`,
 /// `r#type`, `value`, `initial_value`, `autofocus`, `name`, …).
+///
+/// Inside a [`Field`](super::Field) it takes the field's `id`,
+/// `aria-describedby` and `aria-invalid` (and the error treatment); leave
+/// `label`/`error` unset there — the field renders them.
 #[component]
 pub fn Input(
     #[props(default)] label: Option<String>,
@@ -27,8 +31,9 @@ pub fn Input(
     #[props(extends = input)]
     attributes: Vec<Attribute>,
 ) -> Element {
+    let field = use_field_ctx();
     let mut cls = String::from("field-input");
-    if error.is_some() {
+    if error.is_some() || field.as_ref().is_some_and(|f| f.invalid) {
         cls.push_str(" field-input--error");
     }
     let cls = merge_class(cls, class.as_ref());
@@ -36,6 +41,9 @@ pub fn Input(
     let input_el = rsx! {
         input {
             class: "{cls}",
+            id: field.as_ref().map(|f| f.id.clone()),
+            aria_describedby: field.as_ref().and_then(|f| f.describedby.clone()),
+            aria_invalid: field.as_ref().and_then(|f| f.aria_invalid()),
             oninput: move |e| {
                 if let Some(h) = &oninput {
                     h.call(e);
