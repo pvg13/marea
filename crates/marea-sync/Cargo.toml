@@ -31,11 +31,24 @@ wavesyncdb = { workspace = true }
 dioxus = { workspace = true }
 serde_json = { workspace = true }
 log = { workspace = true }
+# `new_id()`: time-sortable v7 UUIDs. Already in every marea app's graph
+# through wavesyncdb (same `1.x` line, so no second copy); v7 adds no
+# dependency beyond the RNG v4 already uses.
+uuid = { version = "1", features = ["v7"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sea-orm = { workspace = true }
 dioxus-sdk-storage = { workspace = true }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Browser entropy and `Date.now()` for v7 timestamps — wavesyncdb's web build
+# enables the same feature.
+uuid = { version = "1", features = ["v7", "js"] }
+# Reading the `?relay=` override off the page URL in the web `SyncProvider`.
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+
 [dev-dependencies]
 tokio = { workspace = true }
 serde = { workspace = true }
+dioxus-ssr = "0.7"
+tempfile = "3"

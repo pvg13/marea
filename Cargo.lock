@@ -5641,12 +5641,16 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-sdk-storage",
+ "dioxus-ssr",
  "log",
  "sea-orm",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
+ "uuid",
  "wavesyncdb",
+ "web-sys",
 ]
 
 [[package]]

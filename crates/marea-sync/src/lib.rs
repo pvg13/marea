@@ -13,6 +13,18 @@
 //!   `wavesyncdb::dioxus::SyncHandle` (native SeaORM / wasm `WebSyncClient`),
 //!   for apps that also ship a web build.
 //!
+//! The **sync kit** — what an app uses so it only declares config and writes
+//! domain logic, identically on every target:
+//!
+//! - [`SyncConfig`]: one `const` describing locator, topic, registry, relay,
+//!   node roles and builder hooks.
+//! - [`SyncProvider`]: the whole bootstrap (per-account DB or relay client,
+//!   schema sync, lifecycle) ending in a `SyncHandle` context.
+//! - [`use_table`] / [`Table`]: live rows plus `save` / `delete` for one
+//!   table.
+//! - [`new_id`]: time-sortable ids for user-minted primary keys.
+//! - [`use_sync_status`]: online / peers / relay summary.
+//!
 //! Apps must consume `wavesyncdb` **through this crate's re-export**
 //! (`marea_sync::wavesyncdb`) rather than declaring their own git dependency —
 //! two resolutions of the same git branch produce distinct types and context
@@ -34,6 +46,25 @@ pub use wavesyncdb::dioxus::{
 mod handle_ext;
 pub use handle_ext::SyncHandleExt;
 
+mod config;
+pub use config::SyncConfig;
+#[cfg(not(target_arch = "wasm32"))]
+pub use config::{AfterOpen, AfterOpenFuture, ConfigureBuilder};
+
+mod provider;
+pub use provider::{ErrorSlot, SyncProvider, SyncProviderProps};
+
+mod table;
+#[cfg(not(target_arch = "wasm32"))]
+pub use table::PkValue;
+pub use table::{Table, TableRow, use_table};
+
+mod id;
+pub use id::new_id;
+
+mod status;
+pub use status::{RelayState, SyncStatus, use_sync_status};
+
 /// Test-only access to the native upsert primitive behind
 /// [`SyncHandleExt::submit_upsert`], so integration tests can exercise it
 /// against a plain `DatabaseConnection` without a `SyncHandle`.
@@ -42,9 +73,7 @@ pub mod handle_ext_test_support {
     pub use crate::handle_ext::upsert_by_pk;
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 mod locator;
-#[cfg(not(target_arch = "wasm32"))]
 pub use locator::{DbLocator, scoped_topic};
 
 #[cfg(not(target_arch = "wasm32"))]
