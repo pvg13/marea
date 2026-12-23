@@ -152,6 +152,11 @@ fn session(uid: &str) -> Option<marea_auth::AuthSession> {
 #[test]
 fn app_shell_remounts_the_authed_subtree_on_account_switch() {
     storage_dir();
+    // A signed-in AppShell starts its session-refresh loop, which (like every
+    // native marea app) runs on Tokio. The SSR harness has no runtime of its
+    // own, so provide one for the spawned task to start on.
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let _guard = rt.enter();
 
     let mut dom = VirtualDom::new(SwitchFixture);
     dom.rebuild_in_place();
