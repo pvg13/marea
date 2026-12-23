@@ -6,10 +6,14 @@
 //! never uses Tailwind utility classes, so no cross-crate CSS scanning is
 //! needed.
 
+pub mod action;
 pub mod auth_screens;
 pub mod components;
+pub mod form;
+pub mod format;
 pub mod i18n;
 pub mod nav;
+pub mod persist;
 pub mod push;
 pub mod shell;
 pub mod theme;
@@ -43,10 +47,14 @@ pub mod back_gesture;
 #[cfg(feature = "deeplink")]
 pub mod deeplink;
 
+pub use action::{UiAction, use_ui_action};
 pub use auth_screens::LoginScreen;
 pub use components::*;
+pub use form::{Form, FormField, Validator, use_form, use_form_field};
+pub use format::{now_unix_secs, relative_time, relative_time_now, relative_time_tag};
 pub use i18n::{Locale, LocaleCtl, provide_locale, use_locale};
 pub use nav::{NavItem, NavShell};
+pub use persist::use_persisted;
 pub use push::{PushToken, provide_push_token, set_push_token, use_push_token};
 pub use shell::AppShell;
 pub use theme::{

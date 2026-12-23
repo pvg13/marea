@@ -18,6 +18,12 @@ marea-ui = { path = "../../crates/marea-ui", features = [
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 dioxus-sdk-storage = { workspace = true }
+# The Kit page's fake-save delay. Both are already in the tree through
+# marea-ui (same specs), so they add nothing to the lockfile.
+tokio = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { version = "0.3", features = ["futures"] }
 
 [features]
 default = ["desktop"]
