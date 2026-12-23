@@ -202,7 +202,8 @@ impl SyncConfig {
         passphrase: &str,
     ) -> wavesyncdb::WaveSyncDbBuilder {
         let mut b = builder.with_passphrase(passphrase);
-        if let Some(relay) = self.relay {
+        // An empty string is "no relay" (e.g. an unset build-time override).
+        if let Some(relay) = self.relay.filter(|r| !r.is_empty()) {
             // Peers that cannot see each other over mDNS reserve a circuit
             // through the relay and find each other by registering in the
             // same rendezvous namespace. One relay serves both roles.

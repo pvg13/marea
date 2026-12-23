@@ -230,8 +230,11 @@ mod web {
 
         use_hook(move || {
             spawn(async move {
-                let Some(addr) = relay_override().or(config.web_relay_addr().map(str::to_string))
-                else {
+                let configured = config
+                    .web_relay_addr()
+                    .filter(|a| !a.is_empty())
+                    .map(str::to_string);
+                let Some(addr) = relay_override().or(configured) else {
                     failure.set(Some(
                         "no relay configured (SyncConfig::relay / web_relay)".into(),
                     ));
