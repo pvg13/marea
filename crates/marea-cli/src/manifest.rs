@@ -609,6 +609,17 @@ pub fn app_manifest(ctx: &Ctx, app: AppCrate) -> String {
         android["android_logger"] = from_workspace(&[]);
         target_deps(&mut doc, r#"cfg(target_os = "android")"#, android);
     }
+    if app == AppCrate::Mobile && o.has_target(Target::Ios) && o.uses_wavesync() {
+        // Without it the engine never hears UIApplication's foreground /
+        // background notifications, so a phone that comes back from the
+        // background waits for the next sync tick instead of syncing at once.
+        // App target only: UIKit's UIApplication symbols are illegal in app
+        // extensions, so this must never reach a Notification Service
+        // Extension's dependency tree.
+        let mut ios = Table::new();
+        ios["marea-sync"] = from_workspace(&["ios-lifecycle"]);
+        target_deps(&mut doc, r#"cfg(target_os = "ios")"#, ios);
+    }
     if app == AppCrate::Web {
         let mut wasm = Table::new();
         wasm["console_error_panic_hook"] = from_workspace(&[]);
@@ -1026,6 +1037,35 @@ mod tests {
             !text.starts_with("profile ="),
             "profiles leaked out as a top-level inline table:\n{text}"
         );
+    }
+
+    #[test]
+    fn an_ios_synced_app_enables_the_lifecycle_observers_on_ios_only() {
+        let mut o = synced();
+        o.targets.insert(Target::Ios);
+        let text = app_manifest(&ctx(&o), AppCrate::Mobile);
+        let doc = parse(&text);
+        let ios = &doc["target"][r#"cfg(target_os = "ios")"#]["dependencies"]["marea-sync"];
+        let feats: Vec<&str> = ios["features"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no ios marea-sync features in:\n{text}"))
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        assert_eq!(feats, ["ios-lifecycle"]);
+        assert!(
+            dep_names(&doc, "dependencies")
+                .iter()
+                .all(|d| d != "marea-sync")
+        );
+
+        // Android-only, or iOS without the engine: nothing to observe.
+        let android = parse(&app_manifest(&ctx(&synced()), AppCrate::Mobile));
+        assert!(android["target"].get(r#"cfg(target_os = "ios")"#).is_none());
+        let mut no_engine = minimal();
+        no_engine.targets = [Target::Ios].into_iter().collect();
+        let plain = app_manifest(&ctx(&no_engine), AppCrate::Mobile);
+        assert!(!plain.contains("ios-lifecycle"), "{plain}");
     }
 
     #[test]

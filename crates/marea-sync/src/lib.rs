@@ -26,8 +26,9 @@ pub use wavesyncdb;
 // `WaveSyncDb`; the web build talks to the relay via `SyncHandle` instead.
 #[cfg(not(target_arch = "wasm32"))]
 pub use wavesyncdb::dioxus::{
-    use_wavesync, use_wavesync_generation, use_wavesync_init, use_wavesync_opt,
-    use_wavesync_provider, use_wavesync_provider_lazy,
+    use_app_resume, use_auto_lifecycle, use_network_status, use_peer_identities, use_wavesync,
+    use_wavesync_generation, use_wavesync_init, use_wavesync_opt, use_wavesync_provider,
+    use_wavesync_provider_lazy,
 };
 
 mod handle_ext;
