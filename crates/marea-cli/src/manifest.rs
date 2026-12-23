@@ -234,10 +234,22 @@ fn ensure_table<'a>(doc: &'a mut DocumentMut, key: &str) -> &'a mut Table {
 
 /// `[target.'cfg(...)'.dependencies]`
 fn target_deps(doc: &mut DocumentMut, cfg: &str, deps: Table) {
-    let mut cfg_table = Table::new();
-    cfg_table.set_implicit(true);
-    cfg_table.insert("dependencies", Item::Table(deps));
-    ensure_table(doc, "target").insert(cfg, Item::Table(cfg_table));
+    target_table(doc, cfg, "dependencies", deps);
+}
+
+/// `[target.'<cfg>'.<kind>]`, merging into an existing `<cfg>` table so a
+/// target can carry both `dependencies` and `dev-dependencies`.
+fn target_table(doc: &mut DocumentMut, cfg: &str, kind: &str, deps: Table) {
+    let target = ensure_table(doc, "target");
+    if !target.contains_key(cfg) {
+        let mut cfg_table = Table::new();
+        cfg_table.set_implicit(true);
+        target.insert(cfg, Item::Table(cfg_table));
+    }
+    target[cfg]
+        .as_table_mut()
+        .expect("target cfg entries are tables")
+        .insert(kind, Item::Table(deps));
 }
 
 fn platform_features(app: AppCrate) -> Table {
@@ -316,6 +328,8 @@ pub fn workspace_manifest(ctx: &Ctx) -> String {
     }
     if o.uses_wavesync() {
         deps["marea-sync"] = marea_dep(ctx, "marea-sync", &[]);
+        // Tests only (`data`'s dev-dependencies): simulated multi-device meshes.
+        deps["marea-test"] = marea_dep(ctx, "marea-test", &[]);
     }
     if matches!(ctx.marea, MareaSource::Path { .. }) {
         comment_key(
@@ -348,6 +362,8 @@ pub fn workspace_manifest(ctx: &Ctx) -> String {
             pins::pin("wavesyncdb").comment.unwrap_or_default(),
         );
         deps["sea-orm"] = pin_dep("sea-orm", &[]);
+        // The async runtime `data`'s multi-device tests run on.
+        deps["tokio"] = pin_dep("tokio", &[]);
         comment_key(
             &mut deps,
             "sea-orm",
@@ -497,6 +513,18 @@ pub fn data_manifest(ctx: &Ctx) -> String {
     native["sea-orm"] = from_workspace(&[]);
     native["dioxus-sdk-storage"] = from_workspace(&[]);
     target_deps(&mut doc, r#"cfg(not(target_arch = "wasm32"))"#, native);
+
+    // Multi-device sync tests (`tests/sync.rs`): simulated devices are real
+    // native engines, so these never build for the browser.
+    let mut native_dev = Table::new();
+    native_dev["marea-test"] = from_workspace(&[]);
+    native_dev["tokio"] = from_workspace(&[]);
+    target_table(
+        &mut doc,
+        r#"cfg(not(target_arch = "wasm32"))"#,
+        "dev-dependencies",
+        native_dev,
+    );
 
     if o.has_target(Target::Web) {
         let mut wasm = Table::new();
@@ -1059,6 +1087,22 @@ mod tests {
         no_engine.targets = [Target::Ios].into_iter().collect();
         let plain = app_manifest(&ctx(&no_engine), AppCrate::Mobile);
         assert!(!plain.contains("ios-lifecycle"), "{plain}");
+    }
+
+    #[test]
+    fn data_gets_marea_test_for_native_multi_device_tests() {
+        let o = synced();
+        let text = data_manifest(&ctx(&o));
+        let doc = parse(&text);
+        let dev = &doc["target"][r#"cfg(not(target_arch = "wasm32"))"#]["dev-dependencies"];
+        assert!(dev.get("marea-test").is_some(), "{text}");
+        assert!(dev.get("tokio").is_some(), "{text}");
+        // Still next to the native runtime dependencies, not replacing them.
+        let native = &doc["target"][r#"cfg(not(target_arch = "wasm32"))"#]["dependencies"];
+        assert!(native.get("sea-orm").is_some(), "{text}");
+
+        let ws = parse(&workspace_manifest(&ctx(&o)));
+        assert!(ws["workspace"]["dependencies"].get("marea-test").is_some());
     }
 
     #[test]

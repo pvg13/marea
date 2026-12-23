@@ -41,6 +41,7 @@ The sync bootstrap and the table plumbing live in marea-sync, so a generated
 | `bootstrap.rs` | `LOCATOR`, `SYNC_TOPIC`, relay / web-store constants, one `pub const SYNC: SyncConfig`, and a `SyncProvider` that hands `use_auth()`'s user id + PSK to `marea_sync::SyncProvider` |
 | `entities/*.rs` | `#[derive(SyncEntity)]` models (String keys from `data::new_id()`) |
 | `repo/*.rs` | domain-typed wrappers over `marea_sync::use_table::<Model>()` |
+| `tests/sync.rs` | multi-device tests on `marea-test`: phone → laptop, offline → reconnect, and a repository-backed screen updating from another device's write (see `docs/testing.md`) |
 
 Native vs web (SQLite + gossip vs relay client), schema sync, iOS mDNS,
 foreground/network lifecycle and account switching are handled inside

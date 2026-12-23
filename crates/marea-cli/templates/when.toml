@@ -25,6 +25,7 @@
 "crates/data/src/bootstrap.rs" = "wavesync"
 "crates/data/src/entities/item.rs" = "wavesync and with_example"
 "crates/data/src/repo/items.rs" = "wavesync and with_example"
+"crates/data/tests/sync.rs" = "wavesync and with_example"
 "crates/ui/src/features/items/mod.rs" = "wavesync and with_example"
 "crates/ui/src/features/items/screen.rs" = "wavesync and with_example"
 "crates/ui/src/features/items/i18n.rs" = "wavesync and with_example"
