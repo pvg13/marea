@@ -7,8 +7,9 @@
 use dioxus::prelude::*;
 use marea_auth::use_auth;
 use marea_sync::wavesyncdb::dioxus::SyncHandle;
+use marea_sync::wavesyncdb::WaveSyncDb;
 use marea_sync::{
-    DbLocator, use_wavesync_generation, use_wavesync_init, use_wavesync_opt,
+    DbLocator, use_auto_lifecycle, use_wavesync_generation, use_wavesync_init, use_wavesync_opt,
     use_wavesync_provider_lazy,
 };
 
@@ -112,7 +113,7 @@ pub fn SyncProvider(children: Element) -> Element {
                 div { class: "empty-state__desc", "{msg}" }
             }
         } else if let Some(db) = db() {
-            SyncReady { handle: SyncHandle::new(db), {children} }
+            SyncReady { db, {children} }
         } else {
             div { class: "gate-pending" }
         }
@@ -122,7 +123,12 @@ pub fn SyncProvider(children: Element) -> Element {
 /// Publishes the handle. Separate so the context is provided by a component
 /// that only ever renders once the database exists.
 #[component]
-fn SyncReady(handle: SyncHandle, children: Element) -> Element {
-    use_context_provider(|| handle.clone());
+fn SyncReady(db: WaveSyncDb, children: Element) -> Element {
+    // Resume syncing the moment the app returns to the foreground, and force
+    // a reconnect when the phone switches networks (Wi-Fi ↔ cellular).
+    // Android and iOS only; a no-op on desktop. On iOS it needs marea-sync's
+    // `ios-lifecycle` feature, which `app-mobile` enables for that target.
+    use_auto_lifecycle(db.clone());
+    use_context_provider(|| SyncHandle::new(db));
     rsx! { {children} }
 }

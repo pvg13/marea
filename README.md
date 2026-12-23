@@ -75,6 +75,11 @@ as parchment-olive, teal, or sage purely through that file.
    a branch, so a project without a lockfile floats to the branch tip and can
    fail to compile against framework code marea has never seen. `marea new`
    pins generated lockfiles to this workspace's resolved revisions.
+   wavesyncdb 0.11 is a wire break for relays: 0.9 and 0.11 peers never
+   meet through one (see `CHANGELOG.md`), so every app of a mesh upgrades
+   in the same release. An app that turns on marea-sync's
+   `browser-listener` feature must also copy wavesyncdb's
+   `[patch.crates-io] webrtc-dtls` entry into its own workspace.
 2. **Compatibility invariants** (per migrated app, locked with tests):
    PSK salt domain + Argon2id params, session storage key + `AuthSession`
    JSON shape, DB paths (`DbLocator` args), schema-registry name, WaveSync

@@ -14,6 +14,17 @@ default = []
 web = ["wavesyncdb/web"]
 # Cold-sync push notifications (FCM on Android, APNs on iOS).
 push-sync = ["wavesyncdb/push-sync"]
+# iOS UIApplication lifecycle observers behind wavesyncdb's auto pause/resume
+# hooks (wavesyncdb >= 0.10, #113). REQUIRED on the iOS app target, or the
+# engine never learns the app went to the background. NEVER enable it in a
+# Notification Service Extension's dependency tree: UIKit's UIApplication
+# symbols are illegal in app extensions.
+ios-lifecycle = ["wavesyncdb/dioxus-ios-lifecycle"]
+# Native peers accept direct WebRTC connections from browser tabs
+# (`WaveSyncDbBuilder::with_browser_listener`), so a web build no longer has
+# to go through the relay. Needs the workspace's `[patch.crates-io]` entry for
+# `webrtc-dtls` (see wavesyncdb's CHANGELOG, v0.11.0).
+browser-listener = ["wavesyncdb/browser-listener"]
 
 [dependencies]
 wavesyncdb = { workspace = true }

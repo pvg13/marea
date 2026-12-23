@@ -13,6 +13,19 @@
 use std::path::Path;
 use std::process::Command;
 
+/// marea's own resolved lockfile, verbatim.
+///
+/// A generated project starts from this rather than from an empty resolve.
+/// Pinning a handful of named crates is not enough: `cargo update dioxus
+/// --precise 0.7.9` moves the facade crate only, and every `dioxus-*` subcrate
+/// behind it still floats to the newest patch — as does `sea-orm-macros`,
+/// whose `2.0.x` stable release satisfies `sea-orm 2.0.0-rc.38`'s requirement
+/// and then emits methods rc.38 does not have. Seeding the whole lockfile
+/// keeps every crate marea shares with the project at the exact version marea
+/// was built and tested with; cargo prunes the entries the project does not
+/// use and resolves only what is genuinely new.
+const MAREA_LOCK: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"));
+
 /// `name=sha` pairs baked in at build time from marea's own `Cargo.lock`.
 const BAKED: &str = env!("MAREA_GIT_REVS");
 
@@ -83,7 +96,7 @@ pub fn pin(root: &Path) -> (bool, String) {
         return (true, "nothing to pin".into());
     }
 
-    let (ok, detail) = run(root, &["generate-lockfile"]);
+    let (ok, detail) = seed(root);
     if !ok {
         return (false, detail);
     }
@@ -117,6 +130,23 @@ pub fn pin(root: &Path) -> (bool, String) {
         .collect::<Vec<_>>()
         .join(", ");
     (true, summary)
+}
+
+/// Write marea's lockfile into the project and let cargo reconcile it.
+///
+/// `cargo metadata` resolves against an existing lockfile conservatively:
+/// locked versions stay, unused entries are dropped, and only packages the
+/// lockfile has never seen are resolved fresh. (`generate-lockfile` would
+/// throw the seed away and resolve from scratch, which is the drift this
+/// exists to prevent.)
+fn seed(root: &Path) -> (bool, String) {
+    let path = root.join("Cargo.lock");
+    if !path.exists()
+        && let Err(e) = std::fs::write(&path, MAREA_LOCK)
+    {
+        return (false, format!("could not write {}: {e}", path.display()));
+    }
+    run(root, &["metadata", "--format-version", "1", "--quiet"])
 }
 
 #[cfg(test)]
@@ -173,6 +203,28 @@ mod tests {
             git_sourced.contains(&"wavesyncdb"),
             "expected wavesyncdb to be git-sourced in marea's lockfile"
         );
+    }
+
+    /// The seed is what keeps `dioxus-*` subcrates and `sea-orm-macros` from
+    /// drifting; an empty or foreign file would silently resolve from scratch.
+    #[test]
+    fn mareas_lockfile_is_embedded_as_the_seed() {
+        assert!(MAREA_LOCK.contains("name = \"marea-sync\""));
+        assert!(MAREA_LOCK.contains("name = \"sea-orm-macros\""));
+        assert!(MAREA_LOCK.contains("name = \"dioxus-core\""));
+    }
+
+    #[test]
+    fn seeding_keeps_an_existing_lockfile() {
+        let dir = std::env::temp_dir().join(format!("marea-seed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.lock"), "# mine\n").unwrap();
+        let _ = seed(&dir); // cargo fails: no manifest. The file must survive.
+        assert_eq!(
+            std::fs::read_to_string(dir.join("Cargo.lock")).unwrap(),
+            "# mine\n"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
