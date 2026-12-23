@@ -5,6 +5,15 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
 
 ## Unreleased
 
+### Fixed
+
+- `marea-cli`'s build script located marea's lockfile through a compile-time
+  `env!`, so a target dir shared between checkouts could bake in another
+  checkout's (or a deleted worktree's) lockfile, or nothing at all. `marea new`
+  then skipped the lockfile seed while still reporting it as done. The build
+  script now reads the path at run time, and fails the build if the lockfile
+  is missing or resolves no git `wavesyncdb`.
+
 ## v0.2.0 — 23/12/2026
 
 First production release: wavesyncdb 0.11, the sync and UI kits,
