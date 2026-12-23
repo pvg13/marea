@@ -4,6 +4,7 @@ members = [
     "crates/marea-auth",
     "crates/marea-cli",
     "crates/marea-sync",
+    "crates/marea-test",
     "crates/marea-ui",
     "examples/showcase",
 ]

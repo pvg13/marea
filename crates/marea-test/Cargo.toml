@@ -1,0 +1,23 @@
+[package]
+name = "marea-test"
+description = "Simulated multi-device meshes for testing marea apps: real WaveSyncDB nodes on one machine, offline/online, restarts, convergence assertions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Native only: a simulated device is a real native WaveSyncDB node (SQLite file
+# plus libp2p engine). The browser half is not simulated here.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+marea-sync = { path = "../marea-sync" }
+wavesyncdb = { workspace = true }
+sea-orm = { workspace = true }
+tokio = { workspace = true }
+log = { workspace = true }
+uuid = { version = "1", features = ["v4"] }
+dioxus = { workspace = true }
+# Same requirement as marea-ui's dev-dependency, so both resolve to one copy.
+dioxus-ssr = "0.7"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+serde = { workspace = true }

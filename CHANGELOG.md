@@ -29,6 +29,15 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
 
 ### Added
 
+- **`marea-test`**: a testing framework that simulates several devices of
+  one account. Each `Device` is a real WaveSyncDB node with its own SQLite
+  file; devices sync over loopback. It covers `go_offline` / `go_online`
+  (local writes captured while isolated), `restart`, late joiners,
+  per-account isolation on a shared topic, `assert_converged`,
+  `wait_connected`, `wait_for` / `wait_gone`, writing through app code via
+  `Device::handle()`, and `Device::render` / `Screen::wait_for_text` for
+  cross-device UI tests. Guide: `docs/testing.md`.
+
 - marea-sync features `ios-lifecycle` (→ `wavesyncdb/dioxus-ios-lifecycle`,
   required on the iOS **app** target and never in a Notification Service
   Extension) and `browser-listener` (→ `wavesyncdb/browser-listener`: native

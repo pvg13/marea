@@ -7,3 +7,7 @@ dist/
 
 # Local Claude Code overrides
 .claude/settings.local.json
+
+# Claude Code local state
+.claude/worktrees/
+.claude/settings.local.json
