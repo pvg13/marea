@@ -5601,7 +5601,7 @@ dependencies = [
 
 [[package]]
 name = "marea-auth"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "base64",
@@ -5622,7 +5622,7 @@ dependencies = [
 
 [[package]]
 name = "marea-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5637,7 +5637,7 @@ dependencies = [
 
 [[package]]
 name = "marea-sync"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dioxus",
  "dioxus-sdk-storage",
@@ -5655,7 +5655,7 @@ dependencies = [
 
 [[package]]
 name = "marea-test"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dioxus",
  "dioxus-ssr",
@@ -5670,7 +5670,7 @@ dependencies = [
 
 [[package]]
 name = "marea-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dioxus",
  "dioxus-sdk-storage",
@@ -8475,7 +8475,7 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "showcase"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "dioxus",
  "dioxus-sdk-storage",

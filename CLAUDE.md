@@ -2,7 +2,8 @@
 
 Shared framework workspace for the ecosystem's Dioxus 0.7 apps
 (MediterraneaDiente, Ascend, Roommates). Lives at `~/Projects/marea`;
-apps take it as `path = "../marea/crates/…"` until the first tagged release. See `README.md` for the crate map
+apps take it by git tag (`tag = "v0.2.0"`), or by `path = "../marea/crates/…"` while
+hacking on both. See `README.md` for the crate map
 and consumption model, `docs/theme-contract.md` for the styling contract.
 
 ## Layout
@@ -68,8 +69,9 @@ cargo run -p marea-cli -- new /tmp/probe --config crates/marea-cli/tests/combos/
 ## Consumers
 
 New apps come from `marea new` (see `docs/scaffolding.md`); the old
-single-crate `template/` is gone. Apps take marea via path deps today
-(`TODO(marea)` markers), git tags after the first release. Ascend is migrated (branch `marea-migration` in
+single-crate `template/` is gone. Apps take marea by git tag (`marea new`
+emits path deps when a sibling checkout exists, else `tag = MAREA_TAG`,
+derived from the workspace version); see `RELEASING.md`. Ascend is migrated (branch `marea-migration` in
 ~/Projects/Ascend) and is the reference migration diff; the README's
 playbook covers Mediterranea (needs pairing UI + back-gesture ports first)
 and Roommates (needs WaveSyncDB branch alignment + session-key shim).

@@ -5,6 +5,12 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
 
 ## Unreleased
 
+## v0.2.0 — 23/12/2026
+
+First production release: wavesyncdb 0.11, the sync and UI kits,
+`marea-test`, and a hardening pass. Upgrade every app of a mesh together
+(see the wire-break note below).
+
 ### Changed
 
 - **wavesyncdb 0.11.0.** `Cargo.lock` now resolves `wavesyncdb` (still
@@ -118,6 +124,11 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
     wasm-safe `now_unix_secs`.
   - The showcase gains a **Kit** tab exercising all of the above.
 
+- Generated synced apps ship `crates/data/tests/sync.rs`: three
+  multi-device tests on `marea-test` (cross-device write, offline write then
+  reconnect, the app's own repository rendering another device's write),
+  with `marea-test` and `tokio` as native-only dev-dependencies of `data`.
+
 ### Fixed (production hardening)
 
 - **Sessions are kept fresh.** `AppShell` refreshes the PocketBase token on
@@ -155,13 +166,6 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
   work), with `autocomplete`, `aria-label`s and `role="alert"` on the
   error, and a fast double click no longer sends two requests. Nav links
   carry `aria-current="page"` and no longer collide on duplicate labels.
-
-### Added (scaffolder)
-
-- Generated synced apps ship `crates/data/tests/sync.rs`: three
-  multi-device tests on `marea-test` (cross-device write, offline write then
-  reconnect, the app's own repository rendering another device's write),
-  with `marea-test` and `tokio` as native-only dev-dependencies of `data`.
 
 ## v0.1.0
 
