@@ -69,3 +69,27 @@ jobs:
       - run: cargo check -p marea-sync --features web --target wasm32-unknown-unknown
       - run: cargo check -p marea-auth --features dioxus,pairing --target wasm32-unknown-unknown
       - run: cargo check -p marea-ui --features scanner,pairing,deeplink --target wasm32-unknown-unknown
+
+  # The JNI halves (back gesture, deeplink, local reminders) only compile for
+  # Android; nothing else would notice them breaking.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - name: Point cargo at the runner's NDK
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          {
+            echo "CC_aarch64_linux_android=$bin/aarch64-linux-android24-clang"
+            echo "AR_aarch64_linux_android=$bin/llvm-ar"
+            echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$bin/aarch64-linux-android24-clang"
+          } >> "$GITHUB_ENV"
+      - run: |
+          cargo check -p marea-ui --target aarch64-linux-android \
+            --features local-notify,android-back,deeplink,dioxus/mobile
+      - run: cargo check -p marea-sync --target aarch64-linux-android --features dioxus/mobile

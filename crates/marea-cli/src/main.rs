@@ -11,8 +11,7 @@ use marea_cli::{locate, prompts, render, verify, write};
 
 /// The tag generated manifests pin when there is no local checkout to point
 /// at. Bump alongside a marea release.
-const MAREA_TAG: &str = "v0.1.0";
-const MAREA_GIT: &str = "https://github.com/pvg13/marea";
+use marea_cli::{MAREA_GIT, MAREA_TAG};
 
 #[derive(Parser)]
 #[command(name = "marea", version, about = "Scaffolding for marea apps")]

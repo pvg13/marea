@@ -31,9 +31,12 @@ generated layout and how to extend the generator.
 
 ```toml
 # workspace Cargo.toml — specs must be BYTE-IDENTICAL across apps + marea
-marea-auth = { path = "../marea/crates/marea-auth", features = ["dioxus"] }  # TODO: git tag
-marea-ui   = { path = "../marea/crates/marea-ui" }
-marea-sync = { path = "../marea/crates/marea-sync" }
+marea-auth = { git = "https://github.com/pvg13/marea", tag = "v0.2.0", features = ["dioxus"] }
+marea-ui   = { git = "https://github.com/pvg13/marea", tag = "v0.2.0" }
+marea-sync = { git = "https://github.com/pvg13/marea", tag = "v0.2.0" }
+marea-test = { git = "https://github.com/pvg13/marea", tag = "v0.2.0" }  # dev-dependency
+# Hacking on marea alongside the app? Use `path = "../marea/crates/<crate>"`
+# for ALL of them instead: mixing git and path specs resolves marea twice.
 dioxus-sdk-storage = { git = "https://github.com/DioxusLabs/sdk.git", rev = "15525043cadc3c467afb15888ce804bdc9b6a46e" }
 wavesyncdb = { git = "https://github.com/pvg13/WaveSyncDB.git", branch = "dev" }
 ```

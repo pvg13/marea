@@ -335,7 +335,12 @@ pub fn workspace_manifest(ctx: &Ctx) -> String {
         comment_key(
             &mut deps,
             "marea-ui",
-            "TODO(marea): switch to { git = \"…\", tag = \"v0.1.0\" } once published.",
+            &format!(
+                "Built against a local marea checkout. Without one, use the release:\n\
+                 {{ git = \"{}\", tag = \"{}\" }} (or generate with `--deps git`).",
+                crate::MAREA_GIT,
+                crate::MAREA_TAG
+            ),
         );
     }
 
@@ -763,8 +768,8 @@ mod tests {
         Ctx::new(
             o,
             MareaSource::Git {
-                url: "https://github.com/pvg13/marea".into(),
-                tag: "v0.1.0".into(),
+                url: crate::MAREA_GIT.into(),
+                tag: crate::MAREA_TAG.into(),
             },
         )
     }
@@ -836,7 +841,11 @@ mod tests {
             dep.get("git").and_then(|g| g.as_str()),
             Some("https://github.com/pvg13/marea")
         );
-        assert_eq!(dep.get("tag").and_then(|t| t.as_str()), Some("v0.1.0"));
+        assert_eq!(
+            dep.get("tag").and_then(|t| t.as_str()),
+            Some(crate::MAREA_TAG)
+        );
+        assert_eq!(crate::MAREA_TAG, concat!("v", env!("CARGO_PKG_VERSION")));
     }
 
     #[test]
