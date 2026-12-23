@@ -1,0 +1,71 @@
+name: Workspace
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  # The apps build on rustc 1.92 (sea-orm rc.41 would need 1.94), so marea
+  # must too. Bump only together with the apps.
+  RUST_TOOLCHAIN: "1.92"
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev libxdo-dev
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+      # Shared crates must resolve exactly once, or contexts and types split
+      # at runtime. `cargo tree -d` is never empty; check these by name.
+      - name: One copy of each shared crate
+        run: |
+          dups=$(cargo tree -d --workspace --all-features \
+            | grep -E '^(wavesyncdb|dioxus|sea-orm|dioxus-sdk-storage) v' || true)
+          if [ -n "$dups" ]; then
+            echo "::error::duplicate resolutions of shared crates:"
+            echo "$dups"
+            exit 1
+          fi
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@v2
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev \
+            libjavascriptcoregtk-4.1-dev libxdo-dev
+      - run: cargo test --workspace
+      - run: cargo test --workspace --all-features
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check -p marea-auth -p marea-sync -p marea-ui --target wasm32-unknown-unknown
+      - run: cargo check -p marea-sync --features web --target wasm32-unknown-unknown
+      - run: cargo check -p marea-auth --features dioxus,pairing --target wasm32-unknown-unknown
+      - run: cargo check -p marea-ui --features scanner,pairing,deeplink --target wasm32-unknown-unknown
