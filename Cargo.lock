@@ -8475,8 +8475,10 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-sdk-storage",
+ "gloo-timers 0.3.0",
  "marea-auth",
  "marea-ui",
+ "tokio",
 ]
 
 [[package]]

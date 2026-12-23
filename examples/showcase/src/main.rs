@@ -9,9 +9,12 @@
 use dioxus::prelude::*;
 use marea_auth::AuthConfig;
 use marea_ui::{
-    AppShell, Avatar, AvatarSize, Button, ButtonVariant, Card, CardPad, Checkbox, Divider,
-    EmptyState, Eyebrow, InfoRow, Input, LoadingSkeleton, MAREA_CSS, NavItem, NavShell, Pill,
-    PillTone, Row, ScreenHeader, SectionHeader, ThemeMode, TopBar, use_theme, use_toasts,
+    AppShell, Avatar, AvatarSize, Button, ButtonVariant, Card, CardPad, Checkbox, ConfirmDialog,
+    CountBadge, Divider, EmptyState, Eyebrow, Field, InfoRow, Input, LoadingSkeleton, MAREA_CSS,
+    Modal, NavItem, NavShell, Pill, PillTone, Row, ScreenHeader, SearchInput, SectionHeader,
+    SegmentedControl, Select, Sheet, Spinner, SpinnerSize, Switch, TextArea, ThemeMode, TopBar,
+    Validator, relative_time_tag, use_form, use_form_field, use_persisted, use_theme, use_toasts,
+    use_ui_action,
 };
 
 static AUTH: AuthConfig = AuthConfig {
@@ -54,6 +57,8 @@ enum Route {
     Gallery {},
     #[route("/forms")]
     Forms {},
+    #[route("/kit")]
+    Kit {},
     #[route("/pairing")]
     PairingDemo {},
     #[route("/settings")]
@@ -64,6 +69,7 @@ fn nav_items() -> Vec<NavItem<Route>> {
     vec![
         NavItem::new("Gallery", rsx! { GridIcon {} }, Route::Gallery {}),
         NavItem::new("Forms", rsx! { InputIcon {} }, Route::Forms {}),
+        NavItem::new("Kit", rsx! { LayersIcon {} }, Route::Kit {}),
         NavItem::new("Pairing", rsx! { QrIcon {} }, Route::PairingDemo {}),
         NavItem::new("Settings", rsx! { GearIcon {} }, Route::SettingsPage {}),
     ]
@@ -242,6 +248,230 @@ fn Forms() -> Element {
     }
 }
 
+/// Every UI-kit addition, wired the way an app would wire it: a validated
+/// form driving `use_ui_action`, a confirm-before-delete flow, persisted
+/// settings, overlays and the small controls.
+#[component]
+fn Kit() -> Element {
+    // Validated form.
+    let email = use_form_field(
+        "",
+        vec![
+            Validator::required("Email is required"),
+            Validator::email("That doesn't look like an email"),
+        ],
+    );
+    let bio = use_form_field("", vec![Validator::max_len(140, "Keep it under 140")]);
+    let mut role = use_signal(String::new);
+    let form = use_form([email, bio]);
+
+    // Async action: a fake 1 s save that fails when the email says so.
+    let save = use_ui_action(move |addr: String| async move {
+        sleep_ms(1000).await;
+        if addr.starts_with("fail") {
+            Err(format!("Server rejected {addr}"))
+        } else {
+            Ok(())
+        }
+    })
+    .with_success("Profile saved");
+
+    // Confirm-before-delete.
+    let mut confirm_open = use_signal(|| false);
+    let delete = use_ui_action(move |_: ()| async move {
+        sleep_ms(800).await;
+        confirm_open.set(false);
+        Ok::<(), String>(())
+    })
+    .with_success("Deleted");
+
+    // Persisted settings (survive a restart).
+    let mut compact = use_persisted("marea_showcase.compact", || false);
+    let mut view = use_persisted("marea_showcase.view", || "list".to_string());
+
+    // Overlays + small controls.
+    let mut modal_open = use_signal(|| false);
+    let mut sheet_open = use_signal(|| false);
+    let mut query = use_signal(String::new);
+    let fruits = ["Apple", "Banana", "Cherry", "Grape", "Mango", "Orange"];
+    let matches: Vec<&str> = fruits
+        .iter()
+        .copied()
+        .filter(|f| f.to_lowercase().contains(&query().to_lowercase()))
+        .collect();
+    let now = marea_ui::now_unix_secs();
+
+    let roles = vec![
+        ("dev".to_string(), "Developer".to_string()),
+        ("design".to_string(), "Designer".to_string()),
+        ("pm".to_string(), "Product".to_string()),
+    ];
+    let views = vec![
+        ("list".to_string(), "List".to_string()),
+        ("grid".to_string(), "Grid".to_string()),
+        ("map".to_string(), "Map".to_string()),
+    ];
+
+    rsx! {
+        div { class: "page",
+            TopBar { title: "UI kit" }
+            div { style: "padding: 16px; display: flex; flex-direction: column; gap: 16px;",
+                SectionHeader { title: "Validated form + async action" }
+                Card { pad: CardPad::Lg,
+                    div { style: "display:flex;flex-direction:column;gap:12px;",
+                        Field {
+                            label: "Email",
+                            hint: "Type an address starting with \"fail\" to see an error toast.",
+                            error: email.error(),
+                            required: true,
+                            Input {
+                                r#type: "email",
+                                value: email.value(),
+                                oninput: email.oninput(),
+                                onblur: email.onblur(),
+                            }
+                        }
+                        Field { label: "Role",
+                            Select {
+                                options: roles,
+                                value: role(),
+                                placeholder: "Choose one…",
+                                onchange: move |v| role.set(v),
+                            }
+                        }
+                        Field { label: "Bio", hint: "Up to 140 characters.", error: bio.error(),
+                            TextArea {
+                                value: bio.value(),
+                                oninput: bio.on_text(),
+                                onblur: bio.onblur(),
+                            }
+                        }
+                        div { style: "display:flex;gap:8px;align-items:center;",
+                            Button {
+                                disabled: save.pending(),
+                                onclick: move |_| {
+                                    if form.submit() {
+                                        save.call(email.value());
+                                    }
+                                },
+                                if save.pending() {
+                                    Spinner { size: SpinnerSize::Sm, label: "Saving" }
+                                    " Saving…"
+                                } else {
+                                    "Save profile"
+                                }
+                            }
+                            Button {
+                                variant: ButtonVariant::Ghost,
+                                disabled: !form.dirty(),
+                                onclick: move |_| form.reset(),
+                                "Reset"
+                            }
+                        }
+                    }
+                }
+
+                SectionHeader { title: "Confirm dialog" }
+                Card { pad: CardPad::Md,
+                    Button {
+                        variant: ButtonVariant::Danger,
+                        onclick: move |_| confirm_open.set(true),
+                        "Delete something"
+                    }
+                }
+
+                SectionHeader { title: "Persisted settings" }
+                Card { pad: CardPad::Md,
+                    div { style: "display:flex;flex-direction:column;gap:12px;",
+                        Switch {
+                            checked: compact(),
+                            label: "Compact mode (persisted)",
+                            onchange: move |v| compact.set(v),
+                        }
+                        SegmentedControl {
+                            options: views,
+                            value: view(),
+                            aria_label: "View",
+                            onchange: move |v| view.set(v),
+                        }
+                    }
+                }
+
+                SectionHeader { title: "Search" }
+                Card { pad: CardPad::Md,
+                    SearchInput {
+                        value: query(),
+                        placeholder: "Filter fruit",
+                        oninput: move |v| query.set(v),
+                    }
+                    for f in matches {
+                        Row { key: "{f}", title: "{f}" }
+                    }
+                }
+
+                SectionHeader { title: "Overlays, spinner, badges" }
+                Card { pad: CardPad::Md,
+                    div { style: "display:flex;flex-wrap:wrap;gap:12px;align-items:center;",
+                        Button { variant: ButtonVariant::Secondary, onclick: move |_| modal_open.set(true), "Open modal" }
+                        Button { variant: ButtonVariant::Secondary, onclick: move |_| sheet_open.set(true), "Open sheet" }
+                        Spinner {}
+                        Spinner { size: SpinnerSize::Lg }
+                        CountBadge { count: 3, label: "3 unread" }
+                        CountBadge { count: 250 }
+                        CountBadge { dot: true }
+                    }
+                }
+
+                SectionHeader { title: "Relative time" }
+                Card { pad: CardPad::Md,
+                    for (label, ago) in [("30 s", 30), ("5 min", 300), ("3 h", 10_800), ("30 h", 108_000), ("10 d", 864_000)] {
+                        InfoRow {
+                            key: "{label}",
+                            label: "{label}",
+                            value: format!("{} · {}", relative_time_tag("en", now - ago, now), relative_time_tag("es", now - ago, now)),
+                        }
+                    }
+                }
+            }
+
+            ConfirmDialog {
+                open: confirm_open(),
+                title: "Delete this item?",
+                message: "This cannot be undone.",
+                confirm_label: "Delete",
+                destructive: true,
+                pending: delete.pending(),
+                on_confirm: move |_| delete.call(()),
+                on_cancel: move |_| confirm_open.set(false),
+            }
+            Modal {
+                open: modal_open(),
+                on_close: move |_| modal_open.set(false),
+                title: "A modal",
+                footer: rsx! {
+                    Button { onclick: move |_| modal_open.set(false), "Done" }
+                },
+                p { "Escape or a click on the backdrop closes it." }
+            }
+            Sheet {
+                open: sheet_open(),
+                on_close: move |_| sheet_open.set(false),
+                title: "A bottom sheet",
+                Row { title: "Share", onclick: move |_| sheet_open.set(false) }
+                Row { title: "Duplicate", onclick: move |_| sheet_open.set(false) }
+            }
+        }
+    }
+}
+
+/// Cross-target sleep for the fake saves (tokio isn't on wasm).
+async fn sleep_ms(ms: u32) {
+    #[cfg(not(target_arch = "wasm32"))]
+    tokio::time::sleep(std::time::Duration::from_millis(ms as u64)).await;
+    #[cfg(target_arch = "wasm32")]
+    gloo_timers::future::TimeoutFuture::new(ms).await;
+}
+
 #[component]
 fn SettingsPage() -> Element {
     let auth = marea_auth::use_auth();
@@ -400,6 +630,17 @@ fn InputIcon() -> Element {
             stroke: "currentColor", stroke_width: "1.8", stroke_linecap: "round",
             rect { x: "3", y: "7", width: "18", height: "10", rx: "2" }
             path { d: "M7 12h.01" }
+        }
+    }
+}
+
+#[component]
+fn LayersIcon() -> Element {
+    rsx! {
+        svg {
+            width: "22", height: "22", view_box: "0 0 24 24", fill: "none",
+            stroke: "currentColor", stroke_width: "1.8", stroke_linecap: "round", stroke_linejoin: "round",
+            path { d: "M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5" }
         }
     }
 }

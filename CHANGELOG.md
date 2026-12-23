@@ -49,6 +49,29 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
 - Generated apps resume syncing on foreground and reconnect after network
   changes (`use_auto_lifecycle` in the native `SyncProvider`). iOS app crates
   enable `marea-sync/ios-lifecycle` for that target only.
+- **marea-ui — UI kit** (overlays, form controls, form/async helpers):
+  - Components: `Modal` and `Sheet` (controlled backdrop + panel,
+    `role="dialog"`, `aria-modal`, Escape / backdrop close, optional
+    `dismissible: false`), `ConfirmDialog` (`role="alertdialog"`,
+    `destructive` and `pending` states — never `window.confirm()`),
+    `Field` (label + hint + error, wires `id` / `aria-describedby` /
+    `aria-invalid` into the control via `FieldCtx` / `use_field_ctx`),
+    `TextArea`, `Select`, `SearchInput`, `Switch`, `SegmentedControl`,
+    `Spinner` (`SpinnerSize`) and `CountBadge`. `Input` picks up a
+    surrounding `Field`'s wiring; unchanged otherwise.
+  - `form`: `Validator` (`required`, `min_len`, `max_len`, `email`,
+    `custom`), `FormField` / `use_form_field` (value + touched, error
+    derived and hidden until touched), `Form` / `use_form` (`submit`,
+    `is_valid`, `dirty`, `reset`).
+  - `use_ui_action`: async handler wrapper with reactive `pending()` /
+    `error()`, double-submit protection, error toast by default and
+    opt-in success toast (`with_success`, `without_error_toast`).
+  - `use_persisted(key, init)`: a signal persisted through
+    dioxus-sdk-storage's `LocalStorage` (web + native), for app settings.
+  - `relative_time` / `relative_time_now` / `relative_time_tag` ("just
+    now", "5 min ago", "yesterday", "in 3 days"… in `en` and `es`) and the
+    wasm-safe `now_unix_secs`.
+  - The showcase gains a **Kit** tab exercising all of the above.
 
 ### Fixed (production hardening)
 
