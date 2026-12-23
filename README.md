@@ -10,7 +10,7 @@ component library from here.
 | Crate | What it owns |
 |---|---|
 | `marea-auth` | PocketBase client (login/register/refresh, structured field errors), `AuthSession`, Argon2id PSK derivation with per-app domain salt, JWT freshness, QR-pairing crypto (`pairing` feature), Dioxus session hooks (`dioxus` feature) |
-| `marea-sync` | `DbLocator` (per-app/per-account SQLite locations), `registry_name!`, idempotent `schema::ensure_columns`, the safe CRDT write facades (`SyncDbExt` on `WaveSyncDb`, cross-target `SyncHandleExt` on `SyncHandle`), re-exported `wavesyncdb` |
+| `marea-sync` | The sync kit, cross-target: `SyncConfig` (one `const` declaring locator, topic, registry, relay, node roles, builder hooks), `SyncProvider` (per-account DB or browser relay client → `SyncHandle` context), `use_table::<M>()` → `Table<M>` (live rows + safe `save`/`delete`), `new_id()` (UUIDv7 keys), `use_sync_status()`. Underneath: `DbLocator` (per-app/per-account SQLite locations), `registry_name!`, idempotent `schema::ensure_columns`, the safe CRDT write facades (`SyncDbExt` on `WaveSyncDb`, cross-target `SyncHandleExt` on `SyncHandle`), re-exported `wavesyncdb` |
 | `marea-cli` | The `marea new` scaffolder: generates a `domain / data / ui / app-*` workspace from a set of selected options, pins its lockfile to the commits marea was built against, then builds it and runs the architecture gates (see `docs/scaffolding.md`) |
 | `marea-test` | Simulated multi-device meshes for tests: real WaveSyncDB nodes on one machine (`Mesh`, `Device`), offline/online, restarts, per-account isolation, convergence assertions, and `Device::render` to watch a screen update from another device's write (see `docs/testing.md`) |
 | `marea-ui` | `AppShell` (theme restore, providers, auth gate, uid-keyed subtree), `NavShell` (sidebar ≥768px / bottom tabs, `mobile_only` mode), `LoginScreen`, component library (buttons, cards, rows, pills, `Field` / `Input` / `TextArea` / `Select` / `SearchInput` / `Switch` / `SegmentedControl`, `Modal` / `Sheet` / `ConfirmDialog`, `Spinner`, `CountBadge`, …), form validation (`use_form_field` / `use_form` / `Validator`), `use_ui_action` (pending/error/toast/double-submit for async handlers), `use_persisted` settings, `relative_time` (en/es), toasts, `ThemeCtl`, push-token context, `Locale`, camera scanner (`scanner` feature), QR-pairing screens (`pairing` feature), Android back gesture (`android-back` feature), local scheduled reminders (`local-notify` feature), deeplink delivery (`deeplink` feature) |
@@ -53,6 +53,34 @@ fn App() -> Element {
         AppShell { auth: &AUTH, AuthedApp {} }
     }
 }
+```
+
+Sync, declared rather than hand-wired (the same code on native and web):
+
+```rust
+pub const SYNC: SyncConfig = SyncConfig::new(
+    DbLocator::new("MyApp", "my_app.db"), // NEVER change after shipping
+    "my-app",                             // topic — ditto
+    entities::REGISTRY,                   // registry_name!() in the entity crate
+)
+.relay("/dns4/relay.example/tcp/443/wss/p2p/12D3Koo…")
+.web_store("my-app-web");                // IndexedDB name — ditto
+
+#[component]
+fn AuthedApp() -> Element {
+    let session = use_auth().session;
+    let Some(s) = session() else { return rsx! {} };
+    rsx! {
+        marea_sync::SyncProvider { config: SYNC, user_id: s.user_id, psk: s.psk,
+            Router::<Route> {}
+        }
+    }
+}
+
+// in any screen below it:
+let items = marea_sync::use_table::<item::Model>();
+let open = items.filter(|r| !r.done);                 // live
+spawn(async move { items.save(&row).await });         // safe upsert
 ```
 
 Theming: define the `--c-*` tokens (see `docs/theme-contract.md`; start from
