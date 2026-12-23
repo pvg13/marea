@@ -3,32 +3,31 @@
 //! A repository: the whole vocabulary a screen needs for one aggregate, and
 //! the only place that knows how a `domain::Item` becomes a synced row.
 //!
-//! Every method here works identically on desktop, phone and browser.
-//! `use_synced_table` and `SyncHandleExt` are both cross-target — one reads,
-//! one writes — which is why `ui` can stay free of target checks.
+//! The table plumbing — live reads, the safe upsert, synced deletes — is
+//! `marea_sync::Table`, the same on desktop, phone and browser. What is left
+//! here is this app's logic: converting rows to domain types, ordering, and
+//! the questions screens ask.
 
 use dioxus::prelude::*;
-use marea_sync::SyncHandleExt;
-use marea_sync::wavesyncdb::dioxus::{SyncHandle, use_synced_table};
+use marea_sync::{Table, use_table};
 
 use crate::entities::item;
 use crate::repo::RepoError;
 
 /// Typed access to the item table for the signed-in account.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Items {
-    handle: SyncHandle,
-    rows: Signal<Vec<item::Model>>,
+    table: Table<item::Model>,
 }
 
 /// Call from any component below `SyncProvider`.
 ///
-/// The returned `rows` signal is live: when another device changes a row, the
-/// screen re-renders. No refresh button, no manual invalidation.
+/// Reads are live: when another device changes a row, the screen re-renders.
+/// No refresh button, no manual invalidation.
 pub fn use_items() -> Items {
-    let handle = use_context::<SyncHandle>();
-    let rows = use_synced_table::<item::Model>(handle.clone());
-    Items { handle, rows }
+    Items {
+        table: use_table::<item::Model>(),
+    }
 }
 
 impl Items {
@@ -38,8 +37,13 @@ impl Items {
     /// from other devices, possibly running an older build, and one bad row
     /// must not take down the screen.
     pub fn all(&self) -> Vec<domain::Item> {
-        let mut items: Vec<domain::Item> =
-            self.rows.read().iter().filter_map(to_domain).collect();
+        let mut items: Vec<domain::Item> = self
+            .table
+            .rows()
+            .read()
+            .iter()
+            .filter_map(to_domain)
+            .collect();
         // Newest first. `Reverse` rather than a `sort_by` comparator with the
         // arguments swapped: clippy's `unnecessary_sort_by` rejects the latter,
         // and a generated project has to pass its own `-D warnings` gate.
@@ -53,12 +57,12 @@ impl Items {
 
     /// Insert or update by primary key.
     pub async fn save(&self, item: &domain::Item) -> Result<(), RepoError> {
-        self.handle.submit_upsert(&from_domain(item)).await?;
+        self.table.save(&from_domain(item)).await?;
         Ok(())
     }
 
     pub async fn delete(&self, id: &str) -> Result<(), RepoError> {
-        self.handle.delete_row::<item::Model>(id).await?;
+        self.table.delete(id).await?;
         Ok(())
     }
 }
@@ -89,7 +93,7 @@ mod tests {
 
     #[test]
     fn a_domain_item_survives_a_round_trip_through_the_row() {
-        let item = domain::Item::new("abc", "milk").unwrap();
+        let item = domain::Item::new(crate::new_id(), "milk").unwrap();
         let back = to_domain(&from_domain(&item)).expect("round trip");
         assert_eq!(back, item);
     }

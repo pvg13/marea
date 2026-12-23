@@ -1,7 +1,8 @@
 //! Repositories — the API screens actually call.
 //!
 //! One module per aggregate, each exposing a `use_<thing>()` hook that
-//! returns live reads plus the writes that make sense for it. Screens get
+//! returns live reads plus the writes that make sense for it — usually a thin
+//! domain-typed wrapper over `marea_sync::Table<Model>`. Screens get
 //! `use_items()`, not a `SyncHandle`; they never name a table, a column or a
 //! target.
 //!

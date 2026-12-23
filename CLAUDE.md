@@ -9,7 +9,9 @@ and consumption model, `docs/theme-contract.md` for the styling contract.
 
 ```
 crates/marea-auth    PocketBase + AuthSession + PSK + pairing crypto (+dioxus hooks feature)
-crates/marea-sync    WaveSyncDB conventions: DbLocator, registry_name!, schema, write facades
+crates/marea-sync    WaveSyncDB conventions: DbLocator, registry_name!, schema, write facades,
+                     sync kit (SyncConfig, SyncProvider, use_table/Table, new_id,
+                     use_sync_status)
 crates/marea-ui      AppShell, NavShell, LoginScreen, components, toasts, theme, push, i18n
                      (+ features: `scanner` camera, `pairing` QR login, `android-back` JNI,
                       `local-notify` device-scheduled reminders, `deeplink` open-with-URL)
@@ -40,9 +42,12 @@ docs/                theme-contract.md, scaffolding.md
 - **marea-ui rsx uses semantic `marea.css` classes only** — no Tailwind
   utilities, no inline styles (except inherently dynamic values), every
   color in `marea.css` is `var(--c-*)`, SVG icons use `currentColor`.
-- **Write paths**: apps go through `SyncDbExt::submit_upsert`/`delete_row`
-  (or cross-target `SyncHandleExt`); upstream `SyncHandle::submit` is broken
-  for user-minted PKs (see module docs in marea-sync).
+- **Write paths**: apps go through `Table::save`/`delete`,
+  `SyncDbExt::submit_upsert`/`delete_row` or cross-target `SyncHandleExt`;
+  upstream `SyncHandle::submit` is broken for user-minted PKs (see module
+  docs in marea-sync).
+- **marea-sync never depends on marea-auth or marea-ui.** `SyncProvider`
+  takes `user_id` + `psk` as props; apps glue `use_auth()` to it.
 - Dioxus 0.7 discipline: no signal read/write guards across `.await`; hooks
   unconditionally at component top; `consume_context` in handlers.
 

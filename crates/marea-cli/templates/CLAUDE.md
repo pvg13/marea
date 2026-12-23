@@ -9,8 +9,9 @@ this repository owns the domain.
 ```
 crates/domain    pure Rust: types + rules. No dioxus, no sea-orm{% if wavesync %}, no wavesyncdb{% endif %}.
 {%- if wavesync %}
-crates/data      synced entities · typed repositories · sync bootstrap
-                 (the ONLY place with #[cfg(target_arch)])
+crates/data      synced entities · typed repositories · sync declaration
+                 (bootstrap.rs: SyncConfig + session glue; the only
+                 #[cfg(target_arch)] are the entity derives)
 {%- endif %}
 crates/ui        app.rs · routes.rs · shell.rs · features/<name>/ · components/
 {%- if desktop %}
@@ -53,9 +54,10 @@ crates/app-web      launcher only
   nothing at runtime. The lockfile pins the exact commits marea was built
   against; do not `cargo update` those without rebuilding against marea.
 {%- if wavesync %}
-- **Writes go through the repositories** in `data::repo`, which use marea's
-  `SyncHandleExt`. Upstream `SyncHandle::submit` is broken on native for
-  user-minted primary keys.
+- **Writes go through the repositories** in `data::repo`, which wrap
+  `marea_sync::Table` (its `save`/`delete` use marea's `SyncHandleExt`).
+  Upstream `SyncHandle::submit` is broken on native for user-minted primary
+  keys. Mint keys with `data::new_id()`.
 - **Entity changes are additive only.** Adding a nullable column is safe;
   renaming or dropping one orphans data already on every install.
 {%- endif %}

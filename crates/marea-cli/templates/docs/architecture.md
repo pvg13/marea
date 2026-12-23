@@ -15,8 +15,9 @@ survive a rewrite of everything above them. CI asserts the boundary with
 `cargo tree -p domain`.
 {% if wavesync %}
 **`data`** owns persistence: the synced entities, one typed repository per
-aggregate, and the sync bootstrap. It is the only crate in the workspace that
-knows which target it is running on.
+aggregate, and the sync declaration (`bootstrap.rs`). marea-sync's
+`SyncProvider` and `Table` hide which target it is running on, so it is written
+once too.
 {% endif %}
 **`ui`** holds every screen, one `Route` enum and the shell. It is written once
 and runs on every target.
@@ -31,7 +32,7 @@ from `ui`.
 app-mobile/main.rs → ui::App
   └ marea_ui::AppShell            session gate · theme · toasts,
   │                               re-keyed by user id
-      └ data::bootstrap::SyncProvider     ← the only cfg fork in the app
+      └ data::bootstrap::SyncProvider     session → marea_sync::SyncProvider
           │   native: DbLocator → WaveSyncDb → schema sync → SyncHandle
           │   web:    WebSyncClient::connect_via_relay → SyncHandle
           └ ui::shell::Shell (NavShell + Router::<Route>)
@@ -42,10 +43,10 @@ app-mobile/main.rs → ui::App
 
 Natively the app owns a SQLite file and gossips with the account's other
 devices; in the browser there is no database at all and everything goes through
-the relay. Both paths end by providing the same `SyncHandle`, and both
-`use_synced_table` (reads) and `SyncHandleExt` (writes) exist on both targets —
-so the repositories are written once and the screens never learn which side
-they are on.
+the relay. Both paths end by providing the same `SyncHandle`, and
+`marea_sync::Table` (live reads, safe upserts, synced deletes) works over it on
+both targets — so the repositories are written once and the screens never
+learn which side they are on.
 
 Isolation comes from the passphrase, not the topic: every install shares the
 topic `{{ sync_topic }}`, and peers whose Argon2id-derived keys differ ignore
@@ -77,12 +78,13 @@ is not.
 
 1. `crates/domain/src/<thing>.rs` — the type and its rules, with unit tests.
 {%- if wavesync %}
-2. `crates/data/src/entities/<thing>.rs` — the synced table. String UUID
-   primary key, minted by the app.
-3. Register it in `bootstrap::native`'s schema sync.
-4. `crates/data/src/repo/<things>.rs` — the vocabulary screens need.
-5. `crates/ui/src/features/<name>/` — the slice.
-6. Add the variant to `ui/src/routes.rs` and a `NavItem` in `ui/src/shell.rs`.
+2. `crates/data/src/entities/<thing>.rs` — the synced table, with a `String`
+   primary key minted by the app (`data::new_id()`). Add the module to
+   `entities/mod.rs`; the derive registers it and `SyncProvider` creates it.
+3. `crates/data/src/repo/<things>.rs` — the vocabulary screens need, over
+   `marea_sync::use_table::<thing::Model>()`.
+4. `crates/ui/src/features/<name>/` — the slice.
+5. Add the variant to `ui/src/routes.rs` and a `NavItem` in `ui/src/shell.rs`.
 {%- else %}
 2. `crates/ui/src/features/<name>/` — the slice.
 3. Add the variant to `ui/src/routes.rs` and a `NavItem` in `ui/src/shell.rs`.

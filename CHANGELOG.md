@@ -38,6 +38,51 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
   `Device::handle()`, and `Device::render` / `Screen::wait_for_text` for
   cross-device UI tests. Guide: `docs/testing.md`.
 
+- **marea-sync sync kit** — an app now *declares* its sync setup and writes
+  only domain logic; the same code runs natively and in the browser:
+  - `SyncConfig`: a `const`-constructible declaration of the app's
+    `DbLocator`, gossip topic and entity registry, plus chained `const fn`
+    setters for the relay (`relay`, used natively as circuit relay and
+    rendezvous server; `web_relay` for a browser-specific address),
+    `web_store` (IndexedDB name, defaults to the topic), wavesyncdb 0.11
+    node roles (`member_relay`, `mailbox_host`, `browser_listener(port)` —
+    the last needs the `browser-listener` feature, otherwise it is logged and
+    ignored), and native-only hooks `configure(fn(WaveSyncDbBuilder) ->
+    WaveSyncDbBuilder)` and `after_open(fn(WaveSyncDb) -> AfterOpenFuture)`
+    for schema reconciliation. `SyncConfig::apply` exposes the native
+    builder wiring on its own.
+  - `SyncProvider { config, user_id, psk, pending?, error?, children }`: the
+    whole bootstrap as one component. Natively it opens the account's own
+    SQLite file with the PSK as passphrase, relay + rendezvous, mDNS off on
+    iOS, creates the registry's tables, runs `after_open`, wires
+    `use_auto_lifecycle`, and shuts the engine down when the subtree
+    unmounts; in the browser it connects `WebSyncClient::connect_via_relay`
+    (a `?relay=<multiaddr>` page parameter overrides the relay). Both end by
+    providing a `SyncHandle` context. A changed `user_id` remounts the
+    subtree and opens the other account's database. `pending` / `error`
+    slots default to marea.css `gate-pending` / `empty-state` markup.
+    marea-sync still does not depend on marea-auth: the caller passes the
+    session's user id and PSK.
+  - `use_table::<M>() -> Table<M>` (and `Table::new(handle)`): live `rows()`
+    signal, `all`, `get(pk)`, `filter`, `len`, `is_empty`, and `save` /
+    `delete` through `SyncHandleExt`, for any `#[derive(SyncEntity)]` model
+    with a `String` key (`TableRow` bound), on both targets.
+  - `new_id()`: time-sortable UUIDv7 string keys for user-minted rows, on
+    native and wasm.
+  - `use_sync_status() -> Memo<SyncStatus>`: `online`, connected group
+    `peers`, and `relay: RelayState`, from `use_network_status` natively and
+    the web client's status channel in the browser.
+- `DbLocator` values (and `scoped_topic`) are available on wasm too, so a
+  `SyncConfig` is one cross-target `const`; the filesystem methods stay
+  native-only and the path shapes are unchanged.
+- Generated apps use the sync kit: `crates/data/src/bootstrap/{mod,native,web}.rs`
+  (~250 lines) became one `bootstrap.rs` holding the `SyncConfig` and a
+  ten-line session glue component, `repo/items.rs` wraps `Table<item::Model>`,
+  and screens mint keys with `data::new_id()`. Generated workspaces no longer
+  depend on `uuid` or `web-sys` directly. The locator, topic and web store
+  strings are unchanged.
+- marea-ui test locking `AppShell`'s remount of the authed subtree on
+  account switch.
 - marea-sync features `ios-lifecycle` (→ `wavesyncdb/dioxus-ios-lifecycle`,
   required on the iOS **app** target and never in a Notification Service
   Extension) and `browser-listener` (→ `wavesyncdb/browser-listener`: native

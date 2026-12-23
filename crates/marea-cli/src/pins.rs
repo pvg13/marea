@@ -15,7 +15,7 @@
 //!
 //! Pins whose name also appears in marea's workspace manifest are parity
 //! checked. The rest ([`APP_ONLY`]) are dependencies no marea crate carries —
-//! browser glue, Android logging, UUIDs — and are listed explicitly so a
+//! browser glue, Android logging — and are listed explicitly so a
 //! typo in a pin name can never quietly opt out of the check.
 
 /// Where a dependency comes from. Feature lists are deliberately not part of
@@ -87,10 +87,8 @@ pub struct Pin {
 /// Listed by name so a misspelled [`PINS`] entry fails the test instead of
 /// silently skipping it.
 pub const APP_ONLY: &[&str] = &[
-    "uuid",
     "chrono",
     "js-sys",
-    "web-sys",
     "wasm-logger",
     "wasm-bindgen-futures",
     "console_error_panic_hook",
@@ -203,13 +201,6 @@ pub const PINS: &[Pin] = &[
     },
     // ── app-only, no marea counterpart ───────────────────────────────────
     Pin {
-        name: "uuid",
-        source: Source::Version("1"),
-        features: &["v4"],
-        default_features: None,
-        comment: None,
-    },
-    Pin {
         name: "chrono",
         source: Source::Version("0.4"),
         // `serde` is not optional here: domain types carry timestamps and are
@@ -224,13 +215,6 @@ pub const PINS: &[Pin] = &[
         name: "js-sys",
         source: Source::Version("0.3"),
         features: &[],
-        default_features: None,
-        comment: None,
-    },
-    Pin {
-        name: "web-sys",
-        source: Source::Version("0.3"),
-        features: &["Window", "Location"],
         default_features: None,
         comment: None,
     },

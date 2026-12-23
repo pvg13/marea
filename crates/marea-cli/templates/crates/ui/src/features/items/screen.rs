@@ -123,9 +123,9 @@ fn AddItem() -> Element {
     let submit = move |_| {
         let items = items.clone();
         let text = title();
-        // A user-minted UUID: WaveSyncDB merges per row and per column, so
+        // A user-minted id: WaveSyncDB merges per row and per column, so
         // primary keys must be unique across devices without a server.
-        let id = uuid::Uuid::new_v4().to_string();
+        let id = data::new_id();
         match domain::Item::new(id, &text) {
             Err(e) => error.set(Some(e.to_string())),
             Ok(item) => {

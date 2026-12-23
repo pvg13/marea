@@ -79,9 +79,9 @@ existing users' data and logins:
 | PSK domain | `{{ psk_domain }}` | `crates/ui/src/app.rs` |
 | Session key | `{{ session_storage_key }}` | `crates/ui/src/app.rs` |
 {%- if wavesync %}
-| Data dir | `{{ app_dir }}` | `crates/data/src/bootstrap/native.rs` + each launcher |
-| Database | `{{ db_file }}` | `crates/data/src/bootstrap/native.rs` |
-| Sync topic | `{{ sync_topic }}` | `crates/data/src/bootstrap/{native,web}.rs` |
+| Data dir | `{{ app_dir }}` | `crates/data/src/bootstrap.rs` + each launcher |
+| Database | `{{ db_file }}` | `crates/data/src/bootstrap.rs` |
+| Sync topic | `{{ sync_topic }}` | `crates/data/src/bootstrap.rs` |
 {%- endif %}
 {% endif %}
 ## Dependency rule

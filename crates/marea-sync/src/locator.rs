@@ -7,7 +7,12 @@
 //! `set_dir!(dioxus_sdk_storage::data_directory().join("<App>"))` in `main()`
 //! before launching so the storage backend and the SQLite paths resolve to
 //! the same tree.
+//!
+//! The [`DbLocator`] *value* exists on every target so a cross-target
+//! [`SyncConfig`](crate::SyncConfig) can be one `const`; only the methods
+//! that touch the filesystem are native-only (the browser has no SQLite).
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
 /// Names an app's data tree and produces its SQLite URLs.
@@ -36,7 +41,10 @@ impl DbLocator {
     pub const fn new(app_dir: &'static str, db_file: &'static str) -> Self {
         Self { app_dir, db_file }
     }
+}
 
+#[cfg(not(target_arch = "wasm32"))]
+impl DbLocator {
     /// The app's data directory (e.g. `~/.local/share/Ascend`).
     pub fn app_data_dir(&self) -> PathBuf {
         dioxus_sdk_storage::data_directory().join(self.app_dir)
@@ -97,6 +105,7 @@ pub fn scoped_topic(app: &str, scope_id: &str) -> String {
 
 /// Keep a user id to a safe single path segment (PocketBase ids are already
 /// `[a-z0-9]{15}`, but be defensive against path traversal / separators).
+#[cfg(not(target_arch = "wasm32"))]
 fn sanitize_id(user_id: &str) -> String {
     let s: String = user_id
         .chars()
@@ -105,7 +114,7 @@ fn sanitize_id(user_id: &str) -> String {
     if s.is_empty() { "anon".to_string() } else { s }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::*;
 

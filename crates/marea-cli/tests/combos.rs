@@ -208,23 +208,29 @@ fn the_permanent_constants_reach_the_generated_code() {
     assert!(app.contains(r#"b"my-app.psk.v1|""#), "psk domain missing");
     assert!(app.contains("my_app_auth_session"), "session key missing");
 
+    // One bootstrap serves native and web now (marea_sync::SyncProvider does
+    // the per-target work), so both halves read the same constants.
     let boot = &p
-        .get("crates/data/src/bootstrap/native.rs")
-        .expect("native bootstrap")
+        .get("crates/data/src/bootstrap.rs")
+        .expect("bootstrap")
         .contents;
     assert!(
         boot.contains(r#"DbLocator::new("MyApp", "my_app.db")"#),
         "locator missing"
     );
     assert!(boot.contains(r#""my-app""#), "sync topic missing");
-
-    let web = &p
-        .get("crates/data/src/bootstrap/web.rs")
-        .expect("web bootstrap")
-        .contents;
     assert!(
-        web.contains(r#"const SYNC_TOPIC: &str = "my-app""#),
+        boot.contains(r#"const SYNC_TOPIC: &str = "my-app""#),
         "the web build must use the same topic as native, or the two never meet"
+    );
+    assert!(
+        boot.contains(r#"const STORE_NAME: &str = "my-app-web""#),
+        "web store name missing"
+    );
+    assert!(
+        boot.contains(".web_store(STORE_NAME)")
+            && boot.contains("SyncConfig::new(LOCATOR, SYNC_TOPIC"),
+        "the constants must reach the SyncConfig"
     );
 }
 
@@ -242,7 +248,7 @@ fn a_combo_only_contains_what_it_asked_for() {
 
     let f = files(&full());
     for expected in [
-        "crates/data/src/bootstrap/web.rs",
+        "crates/data/src/bootstrap.rs",
         "crates/app-mobile/Dioxus.toml",
         "crates/ui/assets/tailwind.css",
         "CLAUDE.md",

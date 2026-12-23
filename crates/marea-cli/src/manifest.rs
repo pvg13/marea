@@ -353,7 +353,6 @@ pub fn workspace_manifest(ctx: &Ctx) -> String {
             "sea-orm",
             pins::pin("sea-orm").comment.unwrap_or_default(),
         );
-        deps["uuid"] = pin_dep("uuid", &[]);
     }
     deps["serde"] = pin_dep("serde", &[]);
     deps["chrono"] = pin_dep("chrono", &[]);
@@ -382,7 +381,6 @@ pub fn workspace_manifest(ctx: &Ctx) -> String {
             "getrandom",
             pins::pin("getrandom").comment.unwrap_or_default(),
         );
-        deps["web-sys"] = pin_dep("web-sys", &[]);
         deps["wasm-logger"] = pin_dep("wasm-logger", &[]);
         deps["console_error_panic_hook"] = pin_dep("console_error_panic_hook", &[]);
     }
@@ -475,14 +473,13 @@ pub fn data_manifest(ctx: &Ctx) -> String {
     let mut deps = Table::new();
     deps["domain"] = from_workspace(&[]);
     deps["dioxus"] = from_workspace(&[]);
-    // The sync passphrase is derived from the account, so the bootstrap needs
-    // the session. This is also why `Options::validate` rejects sync without
+    // The sync passphrase is derived from the account, so the bootstrap glue
+    // hands the session to `marea_sync::SyncProvider`. This is also why `Options::validate` rejects sync without
     // auth: there would be no key material.
     deps["marea-auth"] = from_workspace(&[]);
     deps["marea-sync"] = from_workspace(&[]);
     deps["wavesyncdb"] = from_workspace(&[]);
     deps["serde"] = from_workspace(&[]);
-    deps["uuid"] = from_workspace(&[]);
     deps["chrono"] = from_workspace(&[]);
     deps["thiserror"] = from_workspace(&[]);
     deps["log"] = from_workspace(&[]);
@@ -505,8 +502,6 @@ pub fn data_manifest(ctx: &Ctx) -> String {
         let mut wasm = Table::new();
         wasm["wavesyncdb"] = from_workspace(&["web"]);
         wasm["getrandom"] = from_workspace(&[]);
-        // Reading `?relay=` off the page URL.
-        wasm["web-sys"] = from_workspace(&[]);
         target_deps(&mut doc, r#"cfg(target_arch = "wasm32")"#, wasm);
     }
 
@@ -530,8 +525,6 @@ pub fn ui_manifest(ctx: &Ctx) -> String {
     deps["domain"] = from_workspace(&[]);
     if o.uses_wavesync() {
         deps["data"] = from_workspace(&[]);
-        // Screens mint the string UUID primary keys synced rows require.
-        deps["uuid"] = from_workspace(&[]);
     }
     deps["marea-ui"] = from_workspace(&[]);
     if o.has_auth() {

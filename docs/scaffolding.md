@@ -29,7 +29,25 @@ my-app/
 The generated architecture, and why, is documented in the app's own
 `docs/architecture.md`. The short version: dependencies point one way
 (`domain ← data ← ui ← app-*`), there is one `Route` enum for every target,
-and `data` owns every `#[cfg(target_arch)]` in the project.
+and no `#[cfg(target_arch)]` reaches `ui`.
+
+### The data crate is declarations, not plumbing
+
+The sync bootstrap and the table plumbing live in marea-sync, so a generated
+`data` crate holds only what is specific to the app:
+
+| File | Contents |
+|---|---|
+| `bootstrap.rs` | `LOCATOR`, `SYNC_TOPIC`, relay / web-store constants, one `pub const SYNC: SyncConfig`, and a `SyncProvider` that hands `use_auth()`'s user id + PSK to `marea_sync::SyncProvider` |
+| `entities/*.rs` | `#[derive(SyncEntity)]` models (String keys from `data::new_id()`) |
+| `repo/*.rs` | domain-typed wrappers over `marea_sync::use_table::<Model>()` |
+
+Native vs web (SQLite + gossip vs relay client), schema sync, iOS mDNS,
+foreground/network lifecycle and account switching are handled inside
+`marea_sync::SyncProvider`; live reads and safe upserts/deletes inside
+`marea_sync::Table`. Node roles for always-on hosts and builder tweaks are
+chained on the `SyncConfig` (`.member_relay(true)`, `.mailbox_host(true)`,
+`.configure(f)`, `.after_open(f)` for `schema::ensure_columns`).
 
 ## The four gates
 
