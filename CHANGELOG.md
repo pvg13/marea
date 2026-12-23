@@ -156,6 +156,13 @@ workspace together (`marea-auth`, `marea-sync`, `marea-ui`, `marea-cli`).
   error, and a fast double click no longer sends two requests. Nav links
   carry `aria-current="page"` and no longer collide on duplicate labels.
 
+### Added (scaffolder)
+
+- Generated synced apps ship `crates/data/tests/sync.rs`: three
+  multi-device tests on `marea-test` (cross-device write, offline write then
+  reconnect, the app's own repository rendering another device's write),
+  with `marea-test` and `tokio` as native-only dev-dependencies of `data`.
+
 ## v0.1.0
 
 First tagged release: marea-auth, marea-sync, marea-ui (scanner, pairing,
