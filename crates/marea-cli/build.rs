@@ -29,15 +29,34 @@ const SHARED: [&str; 4] = ["dioxus", "sea-orm", "dioxus-sdk-storage", "wavesyncd
 fn main() {
     println!("cargo:rerun-if-changed=templates");
 
-    let lock = Path::new(env!("CARGO_MANIFEST_DIR"))
+    // The *run-time* manifest dir, never `env!`: `env!` is resolved when the
+    // build script itself is compiled, and a target dir shared between
+    // checkouts (or worktrees) reuses that compiled script, which would then
+    // read another checkout's lockfile, or one that no longer exists.
+    let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let lock = Path::new(&manifest_dir)
         .join("..")
         .join("..")
-        .join("Cargo.toml");
-    let lock = lock.with_file_name("Cargo.lock");
+        .join("Cargo.lock");
     println!("cargo:rerun-if-changed={}", lock.display());
 
-    let text = std::fs::read_to_string(&lock).unwrap_or_default();
+    // Fail the build rather than bake in nothing: an empty pin list makes
+    // `marea new` skip the lockfile seed while still reporting it as done,
+    // and the generated project then floats to whatever crates.io has today.
+    let text = std::fs::read_to_string(&lock).unwrap_or_else(|e| {
+        panic!(
+            "marea-cli needs marea's lockfile at {}: {e}",
+            lock.display()
+        )
+    });
     let packages = parse(&text);
+    assert!(
+        packages
+            .iter()
+            .any(|p| p.name == "wavesyncdb" && p.rev.is_some()),
+        "{} resolves no git wavesyncdb; refusing to build a scaffolder that pins nothing",
+        lock.display()
+    );
 
     let revs: Vec<String> = packages
         .iter()
